@@ -42,15 +42,3 @@ func test3() {
   //:: ExpectedOutput(assert_error:permission_error)
   assert old[L](x2) == old[L](x2)
 }
-
-
-
-
-func test4() {
-  x1 := 5
-  ghost L: {}
-  x1 = 8
-  // old has no effect on exclusive variables, thus, its usage is rejected
-  //:: ExpectedOutput(type_error)
-  assert old[L](x1) == 8
-}

@@ -102,3 +102,23 @@ ensures acc(p) && res == old(p.a)
 func implicitDeref(p *pair) (res int) {
 	return p.a
 }
+
+func sharedArrayIndex() {
+	a@ := [2]int{1, 2}
+	L:
+	a[0] = 3
+	assert old[L](a[0]) == 1
+}
+
+func sharedStructField() {
+	p@ := pair{1, 2}
+	L:
+	p.a = 3
+	assert old[L](p.a) == 1
+}
+
+requires acc(arr)
+ensures acc(arr) && res == old(arr[0])
+func pointerToArrayIndex(arr *[4]int) (res int) {
+	return arr[0]
+}

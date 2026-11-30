@@ -10,8 +10,6 @@ import viper.silver.ast._
 import viper.silver.plugin.sif.SIFLowExp
 import viper.silver.verifier.AbstractError
 
-import scala.annotation.unused
-
 /**
   * A product construction, as seen by the encoding of hyperfunctions ([[HyperfuncEncoding]]): the primitives from which
   * the encoding defines `rel`, `active`, `low`, lifting, and hyperfunction definitions and calls. Executions are
@@ -48,18 +46,6 @@ trait ProductConstruction {
     * parameters), and within it, [[inExecution]] maps each parameter to its copy.
     */
   def withParameterCopies[T](params: Seq[LocalVarDecl])(body: Seq[Seq[LocalVarDecl]] => T): T
-
-  /**
-    * Whether every execution is always active (the lockstep construction). Then hyperfunctions take no activation
-    * flags, and the encoding drops the trivial conditions.
-    */
-  def activationIsTrivial: Boolean = false
-
-  /**
-    * Runs `body` in a scope in which the variables `names` are rigid (one value for all executions, e.g., execution
-    * parameters and variables bound by quantifiers in relational assertions): [[inExecution]] leaves them unchanged.
-    */
-  def withRigidVariables[T](@unused names: Seq[String])(body: => T): T = body
 
   /** A name that is not used in the program. */
   def freshName(base: String): String

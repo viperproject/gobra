@@ -101,7 +101,7 @@ The derived lockstep instances must be simplified (`true ⟹ b`, `asserting true
 
 ### Pipeline
 
-Both constructions run inside Viper as one plugin, after Viper's default plugins, in particular the termination plugin. Gobra emits the annotated program once and passes options to the plugin:
+*Planned; for now only the activation-based construction runs in the plugin, see step 3.* Both constructions run inside Viper as one plugin, after Viper's default plugins, in particular the termination plugin. Gobra emits the annotated program once and passes options to the plugin:
 
 - `--plugin viper.hyperfuncs.HyperfuncsPlugin`;
 - the construction to use (`lockstep` or `extended`) and k;
@@ -151,8 +151,6 @@ It must exist exactly once.
 | `HyperfuncEncoding` | class, parameterised by a `ProductConstruction` | 2 | the shared layer, for k executions: hyperfunction definitions, calls, `rel`, `active`, `low`, lifting, termination proofs. The activation is a `Seq[Exp]` with one condition per execution |
 | `Multiplicity` | object | 2 | the classification of unary and rigid expressions (`isRigid`, today in `HyperfuncsChecks`), shared by the checks and the encoding |
 | `ExtendedProduct` | today's `HyperfuncsTransformer`: a subclass of silver's `SIFExtendedTransformer`, `with ProductConstruction` | 2 | the activation-based construction |
-| `LockstepTransformer` (`lockstep/LockstepProduct.scala`) | Gobra's former `SIFLowGuardTransformer`, moved, `extends ProductConstruction` | 3 | the lockstep construction: low-guard checks, k-ary method contracts, case splits, pairwise reuse, unary copies, MAJOR members. Its hyperfunction definitions, calls, `rel` and termination proofs go through `HyperfuncEncoding`; it calls the encoding in its current context (executions, rigid variables) |
-| `HyperDisabledTransformer`, `MajorAnnotationTransformer` (Gobra) | Viper transformers | 3 | what stays in Gobra: removing relational constructs without a hyper mode, and the annotation `major` on members tagged `#[MAJOR]` in their source |
 
 ## Steps
 
@@ -168,13 +166,14 @@ Each step ends with the acceptance tests passing:
      - the plugin inlines `let` with relational bodies;
      - the plugin chooses literal arguments for inactive executions where possible.
 2. **The product interface** (done). Rewrite the plugin's hyperfunc layer against the primitives above. The extended construction is its first instance. For k = 2, the generated Viper is the same as before.
-3. **Lockstep in the plugin** (done, except the MAJOR rules).
-   - The interface needed two more primitives with defaults: `activationIsTrivial` (lockstep: hyperfunctions take no
-     activation flags, and the encoding drops trivially true conditions, so the generated Viper stays as before) and
-     `withRigidVariables` (the lockstep construction renames every local per execution unless it is rigid).
-   - Move `SIFLowGuardTransformer` into the plugin as the second instance, and delete its hyperfunc translation (done).
-   - Replace the `#[MAJOR]` source tag by an annotation (done); add the two MAJOR rules (open, see #1136).
-   - Check that the termination behaviour of the lockstep encoding survives running after the termination plugin. This covers the lexicographic measures over k copies and methods with `decreases`.
+3. **Lockstep in the plugin** (tried, reverted). Moving `SIFLowGuardTransformer` into the plugin and running it after
+   the termination plugin worked on all tests and the evaluation, but it changed the lockstep encoding in ways the
+   tests do not check (termination on the unary program, the plugin's preprocessing of `let`s, a global configuration
+   for k), and it needed new plumbing for MAJOR members, which viperproject/gobra#1139 removes. To keep the risk low,
+   `SIFLowGuardTransformer` stays in Gobra, unchanged, at its place in the pipeline. Sharing its hyperfunc translation
+   with `HyperfuncEncoding` (definitions, calls, `rel`) is a separate, smaller change: it would only replace those
+   functions, and its acceptance criterion would be that the generated product programs stay the same on all tests
+   and the evaluation.
 4. **Upstream to silver** (optional, not planned): only if Viper-only users need the plugin without Gobra, or silver's SIF plugin starts to change often. Needs agreement from the Viper maintainers.
 
 ## Risks and open questions

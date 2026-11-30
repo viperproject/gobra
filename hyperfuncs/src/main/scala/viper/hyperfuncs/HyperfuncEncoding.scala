@@ -139,10 +139,9 @@ class HyperfuncEncoding(product: ProductConstruction, hyperFuncNames: Set[String
         else CondExp(act(i), product.inExecution(a, i, act), placeholder(a.typ))(a.pos, a.info, a.errT)
       }
     }
-    val flags = if (product.activationIsTrivial) Seq.empty else act
     // errors show the call as written, not its translation over the executions
     val shown = ReTrafo({ case AssertionFalse(_) => AssertionFalse(f) })
-    FuncApp(f.funcname, flags ++ execArgs ++ valueArgs)(f.pos, f.info, f.typ, MakeTrafoPair(shown, f.errT))
+    FuncApp(f.funcname, act ++ execArgs ++ valueArgs)(f.pos, f.info, f.typ, MakeTrafoPair(shown, f.errT))
   }
 
   //////////////////////////////// Definitions ////////////////////////////////
@@ -154,16 +153,13 @@ class HyperfuncEncoding(product: ProductConstruction, hyperFuncNames: Set[String
     * needs a single value uses `rel(n, i)`.
     */
   def translateDefinition(f: Function): Function = {
-    // with a trivial activation, the flags are omitted and `true`
-    val flagDecls =
-      if (product.activationIsTrivial) Seq.empty
-      else executions.map(i => LocalVarDecl(product.freshName(s"act$i"), Bool)())
-    val flags = if (product.activationIsTrivial) executions.map(_ => TrueLit()(): Exp) else flagDecls.map(_.localVar)
+    val flagDecls = executions.map(i => LocalVarDecl(product.freshName(s"act$i"), Bool)())
+    val flags = flagDecls.map(_.localVar)
     val execs = execParams.getOrElse(f.name, Set.empty)
     val (execArgs, valueArgs) = f.formalArgs.zipWithIndex.partition { case (_, i) => execs(i) }
     // rigid variables: the execution parameters (and `result`)
     val rigidVars = execArgs.map(_._1.name).toSet
-    product.withRigidVariables(rigidVars.toSeq)(product.withParameterCopies(valueArgs.map(_._1)) { copies =>
+    product.withParameterCopies(valueArgs.map(_._1)) { copies =>
       def assertion(e: Exp): Exp = hyperAssertion(e, flags, rigidVars)
       // No implicit preconditions: a hyperfunction that reads an execution with `rel` must require that it is active
       // (e.g., `requires AllActive()`); otherwise, Viper's well-definedness check of the hyperfunction fails at the
@@ -173,7 +169,7 @@ class HyperfuncEncoding(product: ProductConstruction, hyperFuncNames: Set[String
       val newBody = f.body.map(b => if (b.typ == Bool) assertion(b) else hyperValue(b, flags, rigidVars))
       f.copy(formalArgs = flagDecls ++ execArgs.map(_._1) ++ copies.flatten, pres = newPres, posts = newPosts,
         body = newBody)(f.pos, HyperfuncsAnnotations.withoutHyperfunctionAnnotations(f.info), f.errT)
-    })
+    }
   }
 
   /**
@@ -191,14 +187,12 @@ class HyperfuncEncoding(product: ProductConstruction, hyperFuncNames: Set[String
       case n@Not(x) if relational(n) => Not(rec(x))(n.pos, n.info, n.errT)
       case c@CondExp(cond, t, f) if relational(c) => CondExp(rec(cond), rec(t), rec(f))(c.pos, c.info, c.errT)
       case l: SIFLowExp => translateLow(l, act)
-      case q@Forall(vars, triggers, body) if relational(q) => product.withRigidVariables(vars.map(_.name)) {
+      case q@Forall(vars, triggers, body) if relational(q) =>
         val newTriggers = triggers.flatMap(t => executions.map(i =>
           Trigger(t.exps.map(x => product.inExecution(x, i, act)))(t.pos, t.info, t.errT))).distinct
         Forall(vars, newTriggers, hyperAssertion(body, act, rigid ++ vars.map(_.name)))(q.pos, q.info, q.errT)
-      }
-      case q@Exists(vars, triggers, body) if relational(q) => product.withRigidVariables(vars.map(_.name)) {
+      case q@Exists(vars, triggers, body) if relational(q) =>
         Exists(vars, triggers, hyperAssertion(body, act, rigid ++ vars.map(_.name)))(q.pos, q.info, q.errT)
-      }
       case u@Unfolding(pap: PredicateAccessPredicate, body) if relational(body) =>
         unfoldInEach(u, pap, rec(body), act)
       case e if relational(e) && multiplicity.isRigid(e, rigid) =>
@@ -260,5 +254,5 @@ class HyperfuncEncoding(product: ProductConstruction, hyperFuncNames: Set[String
   /** The functions this encoding introduced (placeholders and unconstrained values), which exist once. */
   def auxiliaryFunctions: Seq[Function] = placeholderFuncs.values.toSeq ++ unconstrainedFuncs.values.toSeq
 
-  def isAuxiliaryFunction(name: String): Boolean = auxiliaryFunctions.exists(_.name == name)
+
 }

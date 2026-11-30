@@ -5,7 +5,7 @@ information-flow plugin (`viper.silver.plugin.sif`, the "extended" product encod
 TOPLAS'19). It implements the assertion language of the hyperfuncs paper (jcp19/hyperfuncs, Sections 3 and
 "Secret Control Flow") and Gobra's static restrictions. Gobra uses it for `--hyperMode extended`: Gobra emits Viper
 code in the form described in [HyperfuncsAnnotations.scala](src/main/scala/viper/hyperfuncs/HyperfuncsAnnotations.scala),
-and the plugin builds the product program. Gobra's `--hyperMode on` uses the plugin's lockstep construction. See [../docs/design/hyperfuncs-plugin.md](../docs/design/hyperfuncs-plugin.md)
+and the plugin builds the product program. See [../docs/design/hyperfuncs-plugin.md](../docs/design/hyperfuncs-plugin.md)
 for the plan to implement both of Gobra's hyper modes with it.
 
 ```viper
@@ -105,7 +105,6 @@ its product construction (`SIFExtendedTransformer`), and overrides only what the
 | [HyperfuncEncoding.scala](src/main/scala/viper/hyperfuncs/HyperfuncEncoding.scala) | the encoding of hyperfunctions for k executions, independent of the product construction: a hyperfunction `H(x̄)` becomes `H(a₀ … aₖ₋₁, ē, x̄₀ … x̄ₖ₋₁)` over the activation flags, the execution parameters, and each execution's arguments (and heaps); calls pass the caller's activation; `rel(e, i)` becomes `asserting active(i) in e_i`; lifting of unary atoms; termination proofs of hyperfunctions stay unary, with relational values replaced by unconstrained ones |
 | [ProductConstruction.scala](src/main/scala/viper/hyperfuncs/ProductConstruction.scala) | the primitives a product construction provides to the encoding (`inExecution`, `lowComparison`, parameter copies, …) |
 | [ExtendedProduct.scala](src/main/scala/viper/hyperfuncs/ExtendedProduct.scala) | the activation-based product construction: extends silver's `SIFExtendedTransformer` and implements `ProductConstruction` (k = 2; the activation of a method is the SIF plugin's activation condition) |
-| [lockstep/LockstepProduct.scala](src/main/scala/viper/hyperfuncs/lockstep/LockstepProduct.scala) | the lockstep product construction (Gobra's `--hyperMode on`, k executions, low-guard checks), with `HyperfuncsConfig.construction = Lockstep(k)`; implements `ProductConstruction` with a trivial activation |
 | [Multiplicity.scala](src/main/scala/viper/hyperfuncs/Multiplicity.scala) | which expressions are rigid (one value for all executions) and which are unary |
 | [HyperfuncsAst.scala](src/main/scala/viper/hyperfuncs/HyperfuncsAst.scala), [HyperfuncsPAst.scala](src/main/scala/viper/hyperfuncs/HyperfuncsPAst.scala) | AST nodes for `active`, `rel` with an `Exec` index, and execution literals |
 | [HyperfuncsAnnotations.scala](src/main/scala/viper/hyperfuncs/HyperfuncsAnnotations.scala) | the input convention for front ends that produce Viper ASTs: annotation keys, and the encoding of `active(i)` as an annotated function |

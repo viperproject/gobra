@@ -9,6 +9,13 @@ type List struct {
 }
 
 requires acc(&l.val)
-ensures acc(&l.val) && l.val == old(l).val
+ensures acc(&l.val) && l.val == old(l.val)
 func test(l *List) {
+}
+
+requires acc(&l.val)
+// `l` does not depend on the heap, thus, `old(l)` is rejected
+//:: ExpectedOutput(type_error)
+ensures acc(&l.val) && l.val == old(l).val
+func test2(l *List) {
 }

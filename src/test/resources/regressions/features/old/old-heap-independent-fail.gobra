@@ -1,0 +1,124 @@
+// Any copyright is dedicated to the Public Domain.
+// http://creativecommons.org/publicdomain/zero/1.0/
+
+package oldheapindependent
+
+type cell struct {
+	value int
+}
+
+type pair struct {
+	a, b int
+}
+
+const N = 42
+
+// `old` on expressions that cannot depend on the heap is rejected.
+
+//:: ExpectedOutput(type_error)
+ensures res == old(x) + 1
+func paramInt(x int) (res int) {
+	return x + 1
+}
+
+//:: ExpectedOutput(type_error)
+ensures res == old(x + y)
+func paramArith(x, y int) (res int) {
+	return x + y
+}
+
+//:: ExpectedOutput(type_error)
+ensures res == old(p.a)
+func exclusiveStructField(p pair) (res int) {
+	return p.a
+}
+
+//:: ExpectedOutput(type_error)
+ensures res == old(arr[0])
+func exclusiveArrayIndex(arr [4]int) (res int) {
+	return arr[0]
+}
+
+//:: ExpectedOutput(type_error)
+ensures res == old(N)
+func constant() (res int) {
+	return N
+}
+
+//:: ExpectedOutput(type_error)
+ensures res == old(c)
+func pointerValue(c *cell) (res *cell) {
+	return c
+}
+
+ghost
+//:: ExpectedOutput(type_error)
+ensures res == old(s[0])
+func ghostSeq(s seq[int]) (res int) {
+	return s[0]
+}
+
+func localVariable() {
+	x := 1
+	L:
+	x = 2
+	//:: ExpectedOutput(type_error)
+	assert old[L](x) == 2
+	//:: ExpectedOutput(type_error)
+	assert old(x) == 2
+}
+
+// `old` on heap-dependent expressions is still accepted.
+
+requires acc(c)
+ensures acc(c) && c.value == old(c.value) + 1
+func deref(c *cell) {
+	c.value += 1
+}
+
+requires acc(c)
+ensures acc(c) && *c == old(*c)
+func derefWhole(c *cell) {}
+
+requires len(s) > 0 && acc(&s[0])
+ensures acc(&s[0]) && s[0] == old(s[0]) + 1
+func sliceElem(s []int) {
+	s[0] += 1
+}
+
+requires acc(m)
+ensures acc(m) && len(m) == old(len(m))
+func mapLen(m map[int]int) {}
+
+func sharedVariable() {
+	x@ := 1
+	L:
+	x = 2
+	assert old[L](x) == 1
+}
+
+requires acc(p)
+ensures acc(p) && res == old(p.a)
+func implicitDeref(p *pair) (res int) {
+	return p.a
+}
+
+func sharedArrayIndex() {
+	a@ := [2]int{1, 2}
+	L:
+	a[0] = 3
+	assert old[L](a[0]) == 1
+}
+
+func sharedStructField() {
+	p@ := pair{1, 2}
+	L:
+	p.a = 3
+	assert old[L](p.a) == 1
+}
+
+requires acc(arr)
+ensures acc(arr) && res == old(arr[0])
+func pointerToArrayIndex(arr *[4]int) (res int) {
+	return arr[0]
+}

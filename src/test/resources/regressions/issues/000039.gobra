@@ -14,7 +14,7 @@ func test() {
   x1 = 8
   x2 = 8
 
-  assert old[L](x1) == 8 && old[L](x2) == 5
+  assert x1 == 8 && old[L](x2) == 5
 }
 
 func test2() {
@@ -25,7 +25,7 @@ func test2() {
   L: x2 = 8
   x1 = 8
 
-  assert old[L](x1) == 8 && old[L](x2) == 5
+  assert x1 == 8 && old[L](x2) == 5
 }
 
 func test3() {
@@ -38,10 +38,19 @@ func test3() {
   x2 = 8
   x1 = 8
 
-  assert old[L](x1) == 8
+  assert x1 == 8
   //:: ExpectedOutput(assert_error:permission_error)
   assert old[L](x2) == old[L](x2)
 }
 
 
 
+
+func test4() {
+  x1 := 5
+  ghost L: {}
+  x1 = 8
+  // old has no effect on exclusive variables, thus, its usage is rejected
+  //:: ExpectedOutput(type_error)
+  assert old[L](x1) == 8
+}

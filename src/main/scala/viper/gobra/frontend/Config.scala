@@ -129,11 +129,7 @@ object Hyper {
   case object Disabled extends Mode {
     override val name: String = "off"
   }
-  case object NoMajor extends Mode {
-    override val name: String = "noMajor"
-  }
-
-  val values: Seq[Mode] = Seq(Enabled, EnabledExtended, Disabled, NoMajor)
+  val values: Seq[Mode] = Seq(Enabled, EnabledExtended, Disabled)
 
   def withName(name: String): Option[Mode] = values.find(_.name == name)
 }
@@ -1658,7 +1654,7 @@ class ScallopGobraConfig(arguments: Seq[String], isInputOptional: Boolean = fals
   val hyperMode: ScallopOption[Hyper.Mode] = choice(
     name = "hyperMode",
     choices = Hyper.values.map(_.name),
-    descr = s"Specifies whether hyper properties should be verified while enforcing low control flow (${Hyper.Enabled.name}), with support for non-low control flow (${Hyper.EnabledExtended.name}), not verified (${Hyper.Disabled.name}), or whether the major checks should be skipped (${Hyper.NoMajor.name}).",
+    descr = s"Specifies whether hyper properties should be verified while enforcing low control flow (${Hyper.Enabled.name}), with support for non-low control flow (${Hyper.EnabledExtended.name}), or not verified (${Hyper.Disabled.name}).",
     default = None,
     noshort = true
   ).map { Hyper.withName(_).get }

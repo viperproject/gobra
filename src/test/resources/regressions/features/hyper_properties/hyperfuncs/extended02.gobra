@@ -6,7 +6,7 @@
 package extended02
 
 // Methods are verified for every activation, including the one where only execution 1 is active: the encoding does
-// not assume that execution 0 is active at method entry (jcp19/hyperfuncs#13).
+// not assume that execution 0 is active at method entry.
 
 decreases
 hyperfunc AllActive() bool {

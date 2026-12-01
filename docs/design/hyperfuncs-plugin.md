@@ -11,18 +11,17 @@ Status: design, prototyped on the branch `claude/hyperfuncs-plugin-prototype` (b
    - execution parameters;
    - termination of hyperfuncs.
 
-   `--hyperMode on`, `--hyperMode extended` and the Viper hyperfuncs plugin (jcp19/hyperfuncs, `viper-plugin/`) all use that one implementation.
+   `--hyperMode on` and `--hyperMode extended` both use that one implementation.
 2. **One extended product construction.** The activation-based encoding is silver's `SIFExtendedTransformer`, extended by subclassing and never copied.
 
 ## Current state
 
-There are three implementations of the same hyperfunc semantics. They differ only in the product construction underneath.
+There are two implementations of the same hyperfunc semantics. They differ only in the product construction underneath.
 
 | | where | product construction | hyperfunc translation |
 |---|---|---|---|
 | `--hyperMode on` | `SIFLowGuardTransformer` (1247 lines), one of Gobra's `ViperTransformer`s, before ViperServer | lockstep, k executions, `active(i) = true` | `hyperFunction`, `hyperFuncApp`, `relationalAssertion`, `relationalExp` |
 | `--hyperMode extended` | `GobraSIFExtendedTransformer` (2553 lines), loaded as the plugin `GobraSIFPlugin` after Viper's termination plugin; `HyperfuncMarkerTransformer` runs before, in Gobra | activation flags, k = 2 | `translateHyperFunction`, `translateHyperFuncApp`, `hyperAssertion`, `hyperValue` |
-| Viper plugin | `HyperfuncsTransformer` (320 lines), a **subclass** of silver's `SIFExtendedTransformer` | the same as `extended` | the same as `extended`, reimplemented |
 
 Both encodings take the same input. It is the annotated Viper program produced by Gobra's translator:
 - hyperfuncs are Viper functions with the annotation `hyperFunc`;
@@ -37,14 +36,14 @@ Gobra's front end does the rest before translation:
 
 ### Gobra's copy of the extended transformer
 
-The copy was taken from silver commit `c4f54b8`. Compared with the silver version of Gobra's submodule, the diff is 302 changed lines in 14 hunks. Every hunk is about hyperfuncs, and the Viper plugin makes each change as an override of silver's class, without any change to silver:
+The copy was taken from silver commit `c4f54b8`. Compared with the silver version of Gobra's submodule, the diff is 302 changed lines in 14 hunks. Every hunk is about hyperfuncs, and each can be made as an override of silver's class, without any change to silver:
 
-| hunk in Gobra's copy | purpose | the plugin's override |
+| hunk in Gobra's copy | purpose | override in a subclass |
 |---|---|---|
 | `transform` | collect hyperfunc, `active` and marker names; emit helper functions for inactive executions | `transform` |
 | loops over functions in `transform` and in the naming of heap-dependent functions | skip hyperfuncs, `active`, markers | the same, in `transform` |
 | `translateMethod` | translate termination proofs of hyperfuncs unarily | `translateMethod` |
-| about 230 new lines | hyperfunc definitions and calls, `rel`, `active`, lifting | `HyperfuncsTransformer` |
+| about 230 new lines | hyperfunc definitions and calls, `rel`, `active`, lifting | new code in the subclass |
 | `isDirectlyUnary` | hyperfunc calls and `active` are relational | `isDirectlyUnary` |
 | `translateSIFExp1/2` | relational atoms are evaluated in each active execution, not only where both are active | `translateSIFExp1/2` |
 | `translateNormal`, `translatePrime` | `rel`, `active` and hyperfunc calls | `translateNormal/Prime`, which replace the plugin's constructs with holes before the base translation (`withOwn`) |
@@ -69,7 +68,7 @@ Each product construction provides the following primitives:
 | unfolding `P` around a body in execution i | `unfolding Pᵢ in` | conditional on the activation of execution i |
 | queries | which executions a callee's contract relates (for pairwise reuse) | — |
 
-The layer defines the following once, from those primitives (these are the paper's definitions):
+The layer defines the following once, from those primitives:
 
 | construct | definition | lockstep instance |
 |---|---|---|
@@ -97,7 +96,7 @@ The derived lockstep instances must be simplified (`true ⟹ b`, `asserting true
   - MAJOR members, see below.
 - **Activation-based:**
   - silver's construction: control-flow variables, `goto`/`return` handling, `lowEvent`;
-  - every activation is verified (`optimizeRestrictActVars = false`, jcp19/hyperfuncs#13).
+  - every activation is verified (`optimizeRestrictActVars = false`).
 
 ### Pipeline
 
@@ -134,7 +133,7 @@ The second rule also fixes a crash: today, a hyperfunc call in a MAJOR member ra
 
 It must exist exactly once.
 
-**Decision: in Gobra**, as the sbt subproject `hyperfuncs/` (package `viper.hyperfuncs`), which depends only on Viper; the build enforces that it does not depend on Gobra. The hyperfuncs repository has no copy and runs its Viper tests with Gobra's jar, which contains Silicon and the plugin.
+**Decision: in Gobra**, as the sbt subproject `hyperfuncs/` (package `viper.hyperfuncs`), which depends only on Viper; the build enforces that it does not depend on Gobra.
 
 - The coupling to silver is controlled: Gobra pins silver through its `viperserver` submodule, and a silver change that breaks the plugin shows up in Gobra's tests when the submodule is updated.
 - Costs: Viper-only users need Gobra's jar, and the methods of `SIFExtendedTransformer` that the plugin overrides stay silver internals rather than documented extension points.
@@ -156,29 +155,27 @@ It must exist exactly once.
 
 Each step ends with the acceptance tests passing:
 - Gobra's `hyper_properties` tests;
-- the hyperfuncs evaluation (`scripts/verify.sh`, 74 files);
-- the plugin's tests (81).
+- the plugin's regression tests.
 
 1. **`extended` uses the plugin** (done).
-   - Bring the plugin into Gobra and adapt it as described above.
+   - Add the plugin to Gobra, with the adaptations described above.
    - Delete `GobraSIFExtendedTransformer`, `GobraSIFPlugin` and `HyperfuncMarkerTransformer`.
    - Two differences between Gobra's copy and the plugin must be covered by the tests or resolved:
      - the plugin inlines `let` with relational bodies;
      - the plugin chooses literal arguments for inactive executions where possible.
 2. **The product interface** (done). Rewrite the plugin's hyperfunc layer against the primitives above. The extended construction is its first instance. For k = 2, the generated Viper is the same as before.
 3. **Lockstep in the plugin** (tried, reverted). Moving `SIFLowGuardTransformer` into the plugin and running it after
-   the termination plugin worked on all tests and the evaluation, but it changed the lockstep encoding in ways the
+   the termination plugin worked on all tests, but it changed the lockstep encoding in ways the
    tests do not check (termination on the unary program, the plugin's preprocessing of `let`s, a global configuration
    for k), and it needed new plumbing for MAJOR members, which viperproject/gobra#1139 removes. To keep the risk low,
    `SIFLowGuardTransformer` stays in Gobra, unchanged, at its place in the pipeline. Sharing its hyperfunc translation
    with `HyperfuncEncoding` (definitions, calls, `rel`) is a separate, smaller change: it would only replace those
-   functions, and its acceptance criterion would be that the generated product programs stay the same on all tests
-   and the evaluation.
+   functions, and its acceptance criterion would be that the generated product programs stay the same on all tests.
 4. **Upstream to silver** (optional, not planned): only if Viper-only users need the plugin without Gobra, or silver's SIF plugin starts to change often. Needs agreement from the Viper maintainers.
 
 ## Risks and open questions
 
 - **Coupling to silver's internals.** A change to an internal method of silver's transformer can break the subclass. Gobra's tests catch this when the submodule is updated.
 - **Termination in lockstep.** Today the termination plugin sees the lockstep product. After step 3 it sees the unary program. Termination proofs that depend on relational preconditions would then fail.
-- **Generated Viper.** Deriving lockstep from the general definitions can change the generated programs, and with them the verification times. The comparison is the evaluation's timing data.
+- **Generated Viper.** Deriving lockstep from the general definitions can change the generated programs, and with them the verification times. Verification times should be compared.
 - **Error reporting.** Both transformers partly rely on Gobra's source info. The plugin must preserve `info` wherever it creates nodes from Gobra's nodes.

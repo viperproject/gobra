@@ -33,7 +33,7 @@ trait ViperBackend extends CliEnumConverter.EnumCase {
     if (config.hyperModeOrDefault == Hyper.EnabledExtended) {
       // for `Hyper.Enabled`, we do not use the plugin but a Gobra-internal transformation (SIFLowGuardTransformer).
       // The hyperfuncs plugin builds the product with Viper's SIF plugin (SIFExtendedTransformer), extended with
-      // hyperfuncs; it also verifies every activation, see jcp19/hyperfuncs#13.
+      // hyperfuncs; it also verifies every activation.
       options ++= Vector("--plugin", "viper.hyperfuncs.HyperfuncsPlugin")
       // Gobra's type checker enforces the static rules of hyperfuncs
       HyperfuncsConfig.checkStaticRules = false

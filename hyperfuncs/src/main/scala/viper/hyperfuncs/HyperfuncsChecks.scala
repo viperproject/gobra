@@ -12,8 +12,8 @@ import viper.silver.plugin.sif.{SIFLowEventExp, SIFLowExp, SIFRelExp}
 import viper.silver.verifier.{AbstractError, ConsistencyError}
 
 /**
-  * The static rules of the hyperfunction language (hyperfuncs paper, Section "Static Rules"; docs/language.md §5), as
-  * implemented in Gobra, checked on the Viper AST after type checking:
+  * The static rules of the hyperfunction language, as implemented in Gobra, checked on the Viper AST after type
+  * checking:
   *
   *  - Relational constructs (`low`, `rel`, `active`, `lowEvent`, execution quantifiers, and calls of hyperfunctions)
   *    may appear only in hyperfunctions, in method pre- and postconditions, loop invariants, `assert`, `assume`,

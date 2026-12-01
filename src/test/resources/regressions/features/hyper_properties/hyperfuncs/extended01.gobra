@@ -47,7 +47,7 @@ func Leak(pub, sec int) (res int) {
 	return res
 }
 
-// counting query with a secret branch (theory notes, Listing 2)
+// counting query with a secret branch
 requires AllActive() && Dist(a) <= 1 && 0 <= a && a <= 1
 ensures  Dist(r) <= 1
 func CountOne(a int) (r int) {

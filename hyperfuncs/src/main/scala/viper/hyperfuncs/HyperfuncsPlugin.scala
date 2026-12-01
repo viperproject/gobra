@@ -116,8 +116,7 @@ class HyperfuncsPlugin(@unused reporter: viper.silver.reporter.Reporter,
     // By default, the SIF plugin assumes at the start of every method that execution 0 is active, which removes the
     // case where only execution 1 is active as the mirror image of the case where only execution 0 is. This is sound
     // only for specifications that treat both executions alike (such as `low`). `active(i)` and `rel(e, i)` single
-    // out one execution, so methods must be verified for every activation (jcp19/hyperfuncs#13; Gobra does the same
-    // in viperproject/gobra#1130).
+    // out one execution, so methods must be verified for every activation.
     transformer.Config.optimizeRestrictActVars = false
     transformer.Config.enableExperimentalFeatures = HyperfuncsConfig.enableExperimentalFeatures
     transformer.Config.enableGotoLowEventEncoding = HyperfuncsConfig.enableGotoLowEventEncoding

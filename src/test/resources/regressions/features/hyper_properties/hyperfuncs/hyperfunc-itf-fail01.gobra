@@ -5,7 +5,7 @@ package hyperfuncitffail01
 
 // ##(--hyperMode on --experimentalHyperfuncs)
 
-// Interfaces do not declare hyperfuncs (see jcp19/hyperfuncs#20).
+// Interfaces do not declare hyperfuncs.
 type Container interface {
 	pred Mem()
 

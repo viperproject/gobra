@@ -2,8 +2,8 @@
 
 A [Viper](https://www.pm.inf.ethz.ch/research/viper.html) plugin that adds **hyperfunctions** to Viper's
 information-flow plugin (`viper.silver.plugin.sif`, the "extended" product encoding of Eilers, Müller and Hitz,
-TOPLAS'19). It implements the assertion language of the hyperfuncs paper (jcp19/hyperfuncs, Sections 3 and
-"Secret Control Flow") and Gobra's static restrictions. Gobra uses it for `--hyperMode extended`: Gobra emits Viper
+TOPLAS'19). It implements Gobra's assertion language for hyperfuncs, including secret control flow, and Gobra's static
+restrictions. Gobra uses it for `--hyperMode extended`: Gobra emits Viper
 code in the form described in [HyperfuncsAnnotations.scala](src/main/scala/viper/hyperfuncs/HyperfuncsAnnotations.scala),
 and the plugin builds the product program. See [../docs/design/hyperfuncs-plugin.md](../docs/design/hyperfuncs-plugin.md)
 for the plan to implement both of Gobra's hyper modes with it.
@@ -19,9 +19,6 @@ method Abs(x: Int) returns (res: Int)
   if (x < 0) { res := -x }   // a branch on a secret
 }
 ```
-
-The library of security definitions and Viper ports of the whole evaluation of the hyperfuncs repository (`viper/`
-there) are verified with the plugin (`scripts/verify-viper.sh` there).
 
 ## Language
 
@@ -138,4 +135,4 @@ Expected errors are annotated in the test files with `//:: ExpectedOutput(error.
 
 | directory | what |
 |---|---|
-| [src/test/resources/hyperfuncs](src/test/resources/hyperfuncs) | `activation01.vpr` (methods are verified for every activation: regression test for jcp19/hyperfuncs#13), `extended01.vpr` (port of Gobra's `hyperfuncs/extended01.gobra` from PR #1130, with explicit activity preconditions), `features01.vpr` (execution quantifiers and parameters, guards, explicit activity preconditions (missing ones are rejected, also for reads through other hyperfunctions), total `low`, `let`, relational predicates calling hyperfunctions, loops on secrets, `lowEvent`, termination and postconditions of hyperfunctions), `restrictions01-03.vpr` (the static rules and type errors) |
+| [src/test/resources/hyperfuncs](src/test/resources/hyperfuncs) | `activation01.vpr` (methods are verified for every activation), `extended01.vpr` (port of Gobra's `hyperfuncs/extended01.gobra` from PR #1130, with explicit activity preconditions), `features01.vpr` (execution quantifiers and parameters, guards, explicit activity preconditions (missing ones are rejected, also for reads through other hyperfunctions), total `low`, `let`, relational predicates calling hyperfunctions, loops on secrets, `lowEvent`, termination and postconditions of hyperfunctions), `restrictions01-03.vpr` (the static rules and type errors) |

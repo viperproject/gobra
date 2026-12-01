@@ -10,8 +10,7 @@ import viper.silicon.tests.SiliconTests
 
 /**
   * Runs the plugin's regression tests (src/test/resources/hyperfuncs) with Silicon. Expected errors are annotated in
-  * the files with `//:: ExpectedOutput(...)`. The Viper ports of the hyperfuncs evaluation (jcp19/hyperfuncs) are run
-  * from that repository.
+  * the files with `//:: ExpectedOutput(...)`.
   */
 class HyperfuncsRegressionTests extends SiliconTests {
   override val testDirectories: Seq[String] = Seq("hyperfuncs")

@@ -40,7 +40,7 @@ method Leak(pub: Int, sec: Int) returns (res: Int)
   }
 }
 
-// counting query with a secret branch (theory notes, Listing 2)
+// counting query with a secret branch
 method CountOne(a: Int) returns (r: Int)
   requires AllActive() && Dist(a) <= 1 && 0 <= a && a <= 1
   ensures  Dist(r) <= 1

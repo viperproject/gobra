@@ -9,15 +9,16 @@ package viper.gobra.translator
 
 import viper.gobra.ast.internal.Program
 import viper.gobra.backend.BackendVerifier
+import viper.gobra.frontend.info.TypeInfo
 import viper.gobra.frontend.{Config, Hyper, PackageInfo}
 import viper.gobra.reporting.{ConsistencyError, GeneratedViperMessage, TransformerFailureMessage, VerifierError}
 import viper.gobra.translator.context.DfltTranslatorConfig
 import viper.gobra.translator.encodings.programs.ProgramsImpl
 import viper.gobra.translator.transformers.hyper.SIFLowGuardTransformerImpl
-import viper.gobra.translator.transformers.{AssumeTransformer, TerminationDomainTransformer, ViperTransformer}
+import viper.gobra.translator.transformers.{AssumeTransformer, DependencyAnalysisAnnotationTransformer, TerminationDomainTransformer, ViperTransformer}
 import viper.gobra.util.Violation
-import viper.silver.ast.{AbstractSourcePosition, SourcePosition}
 import viper.silver.ast.pretty.FastPrettyPrinter
+import viper.silver.ast.{AbstractSourcePosition, SourcePosition}
 import viper.silver.verifier.AbstractError
 import viper.silver.{ast => vpr}
 
@@ -32,7 +33,7 @@ object Translator {
       ConsistencyError(err.readableMessage, pos)
     }).toVector
 
-  def translate(program: Program, pkgInfo: PackageInfo)(config: Config): Either[Vector[VerifierError], BackendVerifier.Task] = {
+  def translate(program: Program, pkgInfo: PackageInfo, typeInfo: TypeInfo)(config: Config): Either[Vector[VerifierError], BackendVerifier.Task] = {
     val translationConfig = new DfltTranslatorConfig()(config)
     val programTranslator = new ProgramsImpl()
     val task = programTranslator.translate(program)(translationConfig)
@@ -44,6 +45,7 @@ object Translator {
     val transformers: Seq[ViperTransformer] = Seq(
       new AssumeTransformer,
       new TerminationDomainTransformer,
+      new DependencyAnalysisAnnotationTransformer(typeInfo, config)
     ) ++ sifTransformer
 
     val transformedTask = transformers.foldLeft[Either[Vector[VerifierError], BackendVerifier.Task]](Right(task)) {

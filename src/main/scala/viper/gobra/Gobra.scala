@@ -7,20 +7,17 @@
 package viper.gobra
 
 import ch.qos.logback.classic.Logger
-import scalaz.EitherT
-
-import java.nio.file.Paths
-import java.util.concurrent.ExecutionException
 import com.typesafe.scalalogging.StrictLogging
 import org.slf4j.LoggerFactory
+import scalaz.EitherT
 import scalaz.Scalaz.futureInstance
 import viper.gobra.ast.internal.Program
-import viper.gobra.ast.internal.transform.{CGEdgesTerminationTransform, ConstantPropagation, InternalTransform, OverflowChecksTransform}
+import viper.gobra.ast.internal.transform.{ConstantPropagation, InternalTransform, OverflowChecksTransform}
 import viper.gobra.backend.BackendVerifier
 import viper.gobra.frontend.PackageResolver.{AbstractPackage, RegularPackage}
 import viper.gobra.frontend.Parser.ParseResult
+import viper.gobra.frontend._
 import viper.gobra.frontend.info.{Info, TypeInfo}
-import viper.gobra.frontend.{Config, Desugar, InputConfig, PackageInfo, Parser, ScallopGobraConfig}
 import viper.gobra.reporting.IntermediateVerifierResult.IntermediateVerifierResult
 import viper.gobra.reporting._
 import viper.gobra.translator.Translator
@@ -28,8 +25,10 @@ import viper.gobra.util.Violation.{KnownZ3BugException, LogicException, UglyErro
 import viper.gobra.util.{DefaultGobraExecutionContext, GobraExecutionContext}
 import viper.silver.{ast => vpr}
 
-import java.time.format.DateTimeFormatter
+import java.nio.file.Paths
 import java.time.LocalTime
+import java.time.format.DateTimeFormatter
+import java.util.concurrent.ExecutionException
 import scala.concurrent.{Await, Future, TimeoutException}
 import scala.util.control.NonFatal
 
@@ -223,7 +222,7 @@ class Gobra extends GoVerifier with GoIdeVerifier {
       _ <- abortCheckpoint(finalConfig)
       program <- performInternalTransformations(finalConfig, pkgInfo, program)
       _ <- abortCheckpoint(finalConfig)
-      viperTask <- performViperEncoding(finalConfig, pkgInfo, program)
+      viperTask <- performViperEncoding(finalConfig, pkgInfo, program, typeInfo)
       _ <- abortCheckpoint(finalConfig)
       result <- performVerification(finalConfig, pkgInfo, viperTask)
     } yield result
@@ -348,7 +347,8 @@ class Gobra extends GoVerifier with GoIdeVerifier {
     // by overflow checks (if enabled) because all overflows in constant declarations 
     // can be found by the well-formedness checks.
     val startMs = System.currentTimeMillis()
-    var transformations: Vector[InternalTransform] = Vector(CGEdgesTerminationTransform, ConstantPropagation)
+    // TODO: disabled the CGEdgesTerminationTransform as we don't support termination for the time-being
+    var transformations: Vector[InternalTransform] = /*Vector(CGEdgesTerminationTransform) ++*/ (if(config.dependencyAnalysis.isDefined) Vector() else Vector(ConstantPropagation))
     if (config.checkOverflows) {
       transformations :+= OverflowChecksTransform
     }
@@ -361,10 +361,10 @@ class Gobra extends GoVerifier with GoIdeVerifier {
     IntermediateVerifierResult(result)
   }
 
-  private def performViperEncoding(config: Config, pkgInfo: PackageInfo, program: Program)(implicit executor: GobraExecutionContext): IntermediateVerifierResult[BackendVerifier.Task] = {
+  private def performViperEncoding(config: Config, pkgInfo: PackageInfo, program: Program, typeInfo: TypeInfo)(implicit executor: GobraExecutionContext): IntermediateVerifierResult[BackendVerifier.Task] = {
     if (config.shouldViperEncode) {
       val startMs = System.currentTimeMillis()
-      val res = Translator.translate(program, pkgInfo)(config)
+      val res = Translator.translate(program, pkgInfo, typeInfo)(config)
       logger.debug {
         val durationS = f"${(System.currentTimeMillis() - startMs) / 1000f}%.1f"
         s"Viper encoding done, took ${durationS}s"

@@ -6,13 +6,13 @@
 
 package viper.gobra.backend
 
-import viper.gobra.frontend.{CliEnumConverter, Config, Hyper, MCE, PackageInfo}
+import viper.gobra.frontend._
 import viper.gobra.reporting.SIFEncodedViperMessage
 import viper.gobra.util.GobraExecutionContext
 import viper.server.ViperConfig
 import viper.server.core.ViperCoreServer
-import viper.silicon.decider.Z3ProverAPI
 import viper.server.vsi.DefaultVerificationServerStart
+import viper.silicon.decider.Z3ProverAPI
 import viper.silver.plugin.sif.SIFExtendedTransformer
 
 import java.nio.file.{Files, Paths}
@@ -44,6 +44,7 @@ trait ViperBackend extends CliEnumConverter.EnumCase {
           () => encodedVpr)))
     }
 
+//    options ++= Vector("--disableTerminationPlugin")
     options
   }
 }
@@ -51,7 +52,7 @@ trait ViperBackend extends CliEnumConverter.EnumCase {
 trait SiliconBasedBackend extends ViperBackend {
   override protected def buildOptions(exePaths: Vector[String], config: Config, pkgInfo: PackageInfo): Vector[String] = {
     var options: Vector[String] = super.buildOptions(exePaths, config, pkgInfo)
-    options ++= Vector("--logLevel", "ERROR")
+    options ++= Vector("--logLevel", "WARN")
     options ++= Vector("--disableCatchingExceptions")
     if (config.conditionalizePermissions) {
       options ++= Vector("--conditionalizePermissions")
@@ -90,7 +91,22 @@ trait SiliconBasedBackend extends ViperBackend {
         Files.write(axiomTmpPath, source.mkString.getBytes)
       }
 
-      options ++= Vector("--setAxiomatizationFile", axiomTmpPath.toString())
+      options ++= Vector("--setAxiomatizationFile", axiomTmpPath.toString)
+    }
+    if (config.dependencyAnalysis.isDefined) {
+      options ++= Vector("--proverArgs", "proof=true unsat-core=true")
+      options ++= Vector(s"--dependencyAnalysis", config.dependencyAnalysis.get)
+      if (!config.disableTerminationPlugin) options ++= Vector("--disableTerminationPlugin") // TODO ake: warning
+      //      options ++= Vector("--enableDependencyAnalysisDebugging")
+    } else if (config.enableUnsatCores) {
+      options ++= Vector("--proverArgs", "proof=true unsat-core=true")
+      options ++= Vector("--enableUnsatCores")
+    }
+    if (config.disableTerminationPlugin) {
+      options ++= Vector("--disableTerminationPlugin")
+    }
+    if (config.numberOfErrorsToReport.isDefined) {
+      options ++= Vector(s"--numberOfErrorsToReport=${config.numberOfErrorsToReport.get}")
     }
     config.assertTimeout.foreach { timeout =>
       options ++= Vector(s"--assertTimeout=$timeout")

@@ -10,6 +10,8 @@ import viper.silver.ast._
 import viper.silver.plugin.sif.SIFLowExp
 import viper.silver.verifier.AbstractError
 
+import scala.annotation.unused
+
 /**
   * A product construction, as seen by the encoding of hyperfunctions ([[HyperfuncEncoding]]): the primitives from which
   * the encoding defines `rel`, `active`, `low`, lifting, and hyperfunction definitions and calls. Executions are
@@ -46,6 +48,32 @@ trait ProductConstruction {
     * parameters), and within it, [[inExecution]] maps each parameter to its copy.
     */
   def withParameterCopies[T](params: Seq[LocalVarDecl])(body: Seq[Seq[LocalVarDecl]] => T): T
+
+  /**
+    * Whether every execution is always active (the lockstep construction). Then hyperfunctions take no activation
+    * flags, and the encoding drops the trivial conditions.
+    */
+  def activationIsTrivial: Boolean = false
+
+  /**
+    * Runs `body` in a scope in which the variables `names` are rigid (one value for all executions, e.g., execution
+    * parameters): [[inExecution]] leaves them unchanged.
+    */
+  def withRigidVariables[T](@unused names: Seq[String])(body: => T): T = body
+
+  /**
+    * The construction's own translation of a relational assertion in the contract or boolean body of a hyperfunction
+    * definition, if it has one (the lockstep construction translates them like method contracts); otherwise, the
+    * encoding uses [[HyperfuncEncoding.hyperAssertion]]. `act` are the definition's activation flags and `rigid` the
+    * names of its rigid variables; within the call, [[withRigidVariables]] and [[withParameterCopies]] are in effect.
+    */
+  def definitionAssertion(@unused e: Exp, @unused act: Seq[Exp], @unused rigid: Set[String]): Option[Exp] = None
+
+  /** As [[definitionAssertion]], for a non-boolean body ([[HyperfuncEncoding.hyperValue]] otherwise). */
+  def definitionValue(@unused e: Exp, @unused act: Seq[Exp], @unused rigid: Set[String]): Option[Exp] = None
+
+  /** Whether `rel` is an experimental feature here, enabled by [[HyperfuncsConfig.enableRel]]. */
+  def relIsExperimental: Boolean = true
 
   /** A name that is not used in the program. */
   def freshName(base: String): String

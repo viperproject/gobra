@@ -12,6 +12,7 @@ import viper.gobra.reporting.Source
 import viper.gobra.translator.transformers.ViperTransformer
 import viper.gobra.translator.util.VprInfo
 import viper.gobra.util.Violation
+import viper.hyperfuncs.{HyperfuncEncoding, Multiplicity, ProductConstruction}
 import viper.silver.ast._
 import viper.silver.ast.utility.{Expressions, Simplifier}
 import viper.silver.plugin.standard.predicateinstance.PredicateInstance
@@ -21,7 +22,7 @@ import viper.silver.verifier.{AbstractError, ConsistencyError}
 
 import scala.annotation.{tailrec, unused}
 
-trait SIFLowGuardTransformer {
+trait SIFLowGuardTransformer extends ProductConstruction {
 
   /**
     * Constructs the product program of `executions` copies of `p` (2 by default). Relational assertions relate all
@@ -42,6 +43,8 @@ trait SIFLowGuardTransformer {
     val relPreds = relationalPredicates(p, hyperFuncs)
     val noDups = noDuplicates(p)
     val ctx = newContext(relPreds, noDups, onlyMajor, noMinor, hyperFuncs, Set.empty, executions)
+    val hyperFuncNames = p.functions.map(_.name).filter(hyperFuncs).toSet
+    encoding = new HyperfuncEncoding(this, hyperFuncNames, hyperFuncExecParams, new Multiplicity(p, hyperFuncNames))
 
     val splits = caseSplitPremises(p, ctx)
     val unary = unaryMethods(p, ctx) -- splits.keySet
@@ -425,25 +428,12 @@ trait SIFLowGuardTransformer {
     */
   var hyperFuncExecParams: Map[String, Set[Int]] = Map.empty
 
-  private def execPositions(hyperFunc: String): Set[Int] = hyperFuncExecParams.getOrElse(hyperFunc, Set.empty)
-
   /**
     * A hyper function abstracts over all executions. It is encoded as a single function that takes its execution
     * parameters once and its other arguments once per execution, and whose contract and body are relational. Its
     * result is a single value for all executions.
     */
-  def hyperFunction(f: Function, ctx: Context): Function = {
-    val execs = execPositions(f.name)
-    val (execArgs, valueArgs) = f.formalArgs.zipWithIndex.partition { case (_, i) => execs(i) }
-    // execution parameters denote the same value in all executions
-    val bodyCtx = ctx.withRigidVariables(execArgs.map(_._1.name))
-    f.copy(
-      formalArgs = execArgs.map(_._1) ++ bodyCtx.runs.flatMap(r => valueArgs.map { case (a, _) => runLocalVarDecl(a, r) }),
-      pres = f.pres.map(assertion(_, bodyCtx)),
-      posts = f.posts.map(assertion(_, bodyCtx)),
-      body = f.body.map(relationalExp(_, bodyCtx)),
-    )(f.pos, VprInfo.removeHyperFunc(f.info), f.errT)
-  }
+  def hyperFunction(f: Function, ctx: Context): Function = withCtx(ctx)(encoding.translateDefinition(f))
 
   def runFunction(f: Function, ctx: RunContext): Function = {
     f.copy(
@@ -717,7 +707,7 @@ trait SIFLowGuardTransformer {
     */
   def relationalExp(e: Exp, ctx: Context): Exp = e match {
     case l: Let if isRelational(l, ctx) => relationalLet(l, ctx, (body, c) => relationalExp(body, c))
-    case SIFRelExp(e, lit) if 0 <= lit.i && lit.i < ctx.runs.size => runExp(e, ctx.runs(lit.i.toInt))
+    case r@SIFRelExp(_, lit) if 0 <= lit.i && lit.i < ctx.runs.size => withCtx(ctx)(encoding.translateRel(r, activation(ctx)))
     case r: SIFRelExp => throw new IllegalArgumentException(s"Unsupported execution identifier in $r")
     case f: FuncApp if ctx.isHyperFunction(f.funcname) => hyperFuncApp(f, ctx)
     case e if e.typ == Bool => assertion(e, ctx)
@@ -759,14 +749,7 @@ trait SIFLowGuardTransformer {
     * A call to a hyper function receives the arguments of all executions. Relational (sub)expressions of the arguments
     * denote the same value in all executions.
     */
-  def hyperFuncApp(f: FuncApp, ctx: Context): FuncApp = {
-    val execs = execPositions(f.funcname)
-    val indexed = f.args.zipWithIndex
-    // the arguments for execution parameters are literals or execution parameters, i.e., the same in all executions
-    val execArgs = indexed.collect { case (a, i) if execs(i) => runWithRelational(a, ctx, ctx.runs.head) }
-    def args(run: RunContext): Seq[Exp] = indexed.collect { case (a, i) if !execs(i) => runWithRelational(a, ctx, run) }
-    f.copy(args = execArgs ++ ctx.runs.flatMap(args))(f.pos, f.info, f.typ, f.errT)
-  }
+  def hyperFuncApp(f: FuncApp, ctx: Context): Exp = withCtx(ctx)(encoding.translateCall(f, activation(ctx)))
 
   /**
     * Whether the hyper function `fn` reads the heap. Each execution has its own copy of the heap, and the i-th
@@ -1131,6 +1114,42 @@ trait SIFLowGuardTransformer {
   }
 
   def isRelationalTrigger(s: String): Boolean = s.startsWith("rel_")
+
+  /////////////////////////////// The lockstep product as a ProductConstruction ///////////////////////////////
+  //
+  // The signature, calls and `rel` of hyper functions are translated by the shared encoding of the hyperfuncs plugin
+  // (viper.hyperfuncs.HyperfuncEncoding); the contracts and bodies of their definitions, like all other relational
+  // assertions, by this transformer (`assertion`, `relationalExp`). Every execution is always active.
+
+  /** The encoding of hyper functions, set by [[program]]. */
+  protected var encoding: HyperfuncEncoding = null
+  /** The context in which [[encoding]] is called, see [[withCtx]]. */
+  private var currentCtx: Context = null
+
+  private def withCtx[T](ctx: Context)(body: => T): T = {
+    val saved = currentCtx
+    currentCtx = ctx
+    try body finally currentCtx = saved
+  }
+
+  /** Every execution is always active. */
+  private def activation(ctx: Context): Seq[Exp] = ctx.runs.map(_ => TrueLit()())
+
+  override def executions: Int = currentCtx.runs.size
+  override def activationIsTrivial: Boolean = true
+  override def relIsExperimental: Boolean = false
+  override def inExecution(e: Exp, i: Int, act: Seq[Exp]): Exp = runWithRelational(e, currentCtx, currentCtx.runs(i))
+  override def isRelational(e: Exp): Boolean = isRelational(e, currentCtx)
+  override def lowComparison(l: SIFLowExp, i: Int, j: Int, act: Seq[Exp]): Exp =
+    EqCmp(runExp(l.exp, currentCtx.runs(i)), runExp(l.exp, currentCtx.runs(j)))(l.pos, l.info, l.errT)
+  override def withParameterCopies[T](params: Seq[LocalVarDecl])(body: Seq[Seq[LocalVarDecl]] => T): T =
+    body(currentCtx.runs.map(r => params.map(runLocalVarDecl(_, r))))
+  override def withRigidVariables[T](names: Seq[String])(body: => T): T =
+    withCtx(currentCtx.withRigidVariables(names))(body)
+  override def definitionAssertion(e: Exp, act: Seq[Exp], rigid: Set[String]): Option[Exp] = Some(assertion(e, currentCtx))
+  override def definitionValue(e: Exp, act: Seq[Exp], rigid: Set[String]): Option[Exp] = Some(relationalExp(e, currentCtx))
+  override def freshName(base: String): String = Violation.violation(s"The lockstep product does not create names ($base)")
+  override def reportError(error: AbstractError): Unit = Violation.violation(error.readableMessage)
 }
 
 trait Context {

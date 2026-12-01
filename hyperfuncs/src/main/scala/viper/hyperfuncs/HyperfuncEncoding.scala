@@ -79,7 +79,7 @@ class HyperfuncEncoding(product: ProductConstruction, hyperFuncNames: Set[String
 
   def translateRel(r: SIFRelExp, act: Seq[Exp]): Exp = {
     requireActivation(r, act)
-    if (!HyperfuncsConfig.enableRel)
+    if (product.relIsExperimental && !HyperfuncsConfig.enableRel)
       product.reportError(Internal(r, FeatureUnsupported(r, "rel-expressions are an experimental feature and must be explicitly enabled.")))
     val i = r.i.i.toInt
     val value = product.inExecution(r.exp, i, act)
@@ -139,9 +139,10 @@ class HyperfuncEncoding(product: ProductConstruction, hyperFuncNames: Set[String
         else CondExp(act(i), product.inExecution(a, i, act), placeholder(a.typ))(a.pos, a.info, a.errT)
       }
     }
+    val flags = if (product.activationIsTrivial) Seq.empty else act
     // errors show the call as written, not its translation over the executions
     val shown = ReTrafo({ case AssertionFalse(_) => AssertionFalse(f) })
-    FuncApp(f.funcname, act ++ execArgs ++ valueArgs)(f.pos, f.info, f.typ, MakeTrafoPair(shown, f.errT))
+    FuncApp(f.funcname, flags ++ execArgs ++ valueArgs)(f.pos, f.info, f.typ, MakeTrafoPair(shown, f.errT))
   }
 
   //////////////////////////////// Definitions ////////////////////////////////
@@ -153,23 +154,27 @@ class HyperfuncEncoding(product: ProductConstruction, hyperFuncNames: Set[String
     * needs a single value uses `rel(n, i)`.
     */
   def translateDefinition(f: Function): Function = {
-    val flagDecls = executions.map(i => LocalVarDecl(product.freshName(s"act$i"), Bool)())
-    val flags = flagDecls.map(_.localVar)
+    // with a trivial activation, the flags are omitted and `true`
+    val flagDecls =
+      if (product.activationIsTrivial) Seq.empty
+      else executions.map(i => LocalVarDecl(product.freshName(s"act$i"), Bool)())
+    val flags = if (product.activationIsTrivial) executions.map(_ => TrueLit()(): Exp) else flagDecls.map(_.localVar)
     val execs = execParams.getOrElse(f.name, Set.empty)
     val (execArgs, valueArgs) = f.formalArgs.zipWithIndex.partition { case (_, i) => execs(i) }
     // rigid variables: the execution parameters (and `result`)
     val rigidVars = execArgs.map(_._1.name).toSet
-    product.withParameterCopies(valueArgs.map(_._1)) { copies =>
-      def assertion(e: Exp): Exp = hyperAssertion(e, flags, rigidVars)
+    product.withRigidVariables(rigidVars.toSeq)(product.withParameterCopies(valueArgs.map(_._1)) { copies =>
+      def assertion(e: Exp): Exp = product.definitionAssertion(e, flags, rigidVars).getOrElse(hyperAssertion(e, flags, rigidVars))
+      def value(e: Exp): Exp = product.definitionValue(e, flags, rigidVars).getOrElse(hyperValue(e, flags, rigidVars))
       // No implicit preconditions: a hyperfunction that reads an execution with `rel` must require that it is active
       // (e.g., `requires AllActive()`); otherwise, Viper's well-definedness check of the hyperfunction fails at the
       // read ("Assertion active(i) might not hold").
       val newPres = f.pres.map(assertion)
       val newPosts = f.posts.map(assertion)
-      val newBody = f.body.map(b => if (b.typ == Bool) assertion(b) else hyperValue(b, flags, rigidVars))
+      val newBody = f.body.map(b => if (b.typ == Bool) assertion(b) else value(b))
       f.copy(formalArgs = flagDecls ++ execArgs.map(_._1) ++ copies.flatten, pres = newPres, posts = newPosts,
         body = newBody)(f.pos, HyperfuncsAnnotations.withoutHyperfunctionAnnotations(f.info), f.errT)
-    }
+    })
   }
 
   /**

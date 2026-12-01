@@ -3,10 +3,10 @@
 A [Viper](https://www.pm.inf.ethz.ch/research/viper.html) plugin that adds **hyperfunctions** to Viper's
 information-flow plugin (`viper.silver.plugin.sif`, the "extended" product encoding of Eilers, Müller and Hitz,
 TOPLAS'19). It implements Gobra's assertion language for hyperfuncs, including secret control flow, and Gobra's static
-restrictions. Gobra uses it for `--hyperMode extended`: Gobra emits Viper
-code in the form described in [HyperfuncsAnnotations.scala](src/main/scala/viper/hyperfuncs/HyperfuncsAnnotations.scala),
-and the plugin builds the product program. See [../docs/design/hyperfuncs-plugin.md](../docs/design/hyperfuncs-plugin.md)
-for the plan to implement both of Gobra's hyper modes with it.
+restrictions. Gobra uses it in both hyper modes: for `--hyperMode extended`, Gobra emits Viper code in the form
+described in [HyperfuncsAnnotations.scala](src/main/scala/viper/hyperfuncs/HyperfuncsAnnotations.scala) and the plugin
+builds the product program; for `--hyperMode on`, Gobra's lockstep transformer uses the plugin's encoding of
+hyperfunctions (see [Design](#design)).
 
 ```viper
 hyperfunction NonInterf(input: Int, output: Int): Bool
@@ -107,10 +107,25 @@ its product construction (`SIFExtendedTransformer`), and overrides only what the
 | [HyperfuncsAnnotations.scala](src/main/scala/viper/hyperfuncs/HyperfuncsAnnotations.scala) | the input convention for front ends that produce Viper ASTs: annotation keys, and the encoding of `active(i)` as an annotated function |
 | [HyperfuncsConfig.scala](src/main/scala/viper/hyperfuncs/HyperfuncsConfig.scala) | configuration for front ends that run Viper in the same process (Gobra): static checks, `rel`, the SIF plugin's options, the callback for the product program, and the info of generated `active(i)` checks |
 
-The plugin replaces Gobra's former copy of the SIF plugin (`GobraSIFExtendedTransformer`): it implements the same
-semantics as an extension of silver's transformer rather than a modified copy. `let`-expressions with relational bodies
-are inlined (so that `let y == x in rel(y, 1)` is the value of `x` in execution 1, in every context), and placeholder
-arguments of inactive executions are literals where possible.
+`let`-expressions with relational bodies are inlined (so that `let y == x in rel(y, 1)` is the value of `x` in
+execution 1, in every context), and placeholder arguments of inactive executions are literals where possible.
+
+### Design
+
+- **One encoding of hyperfunctions.** `HyperfuncEncoding` translates hyperfunction definitions, calls, `rel`, `active`
+  and termination proofs once, for k executions. It accesses the product construction only through the trait
+  `ProductConstruction`: the expression `e` in execution `i`, the comparison behind `low`, copies of parameters per
+  execution, rigid variables, and whether every execution is always active. Both of Gobra's encodings implement it:
+  - `ExtendedProduct` (`--hyperMode extended`), with activation flags;
+  - Gobra's `SIFLowGuardTransformer` (`--hyperMode on`), with a trivial activation. It translates the contracts and
+    bodies of hyperfunctions itself, like method contracts, through the hooks `definitionAssertion` and
+    `definitionValue`.
+- **Subclassing.** `ExtendedProduct` extends silver's `SIFExtendedTransformer`, which `--hyperMode extended` already
+  uses through silver's SIF plugin, and overrides only what the semantics of hyperfunctions changes. A change to
+  silver's transformer that breaks the subclass shows up in Gobra's tests when the `viperserver` submodule is updated.
+- **The lockstep transformer stays in Gobra,** at its place in Gobra's pipeline (before Viper's termination plugin).
+  Running it inside the plugin would change the lockstep encoding, so only its translation of hyperfunctions is
+  shared.
 
 **Limitations.** Two executions (Viper's encoding relates two; Gobra's lockstep encoding supports k). Hyperfunctions
 are not generic: Gobra's `any` parameters need one hyperfunction per type (`NonInterf`, `NonInterfSeq`, ...). A

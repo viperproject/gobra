@@ -27,6 +27,9 @@ import viper.silver.verifier.{AbstractError, ConsistencyError}
   *    executions; a unary expression must be projected with `rel(e, i)`. Boolean bodies are lifted.
   *  - `lowEvent` is a statement-level assertion and is not allowed in hyperfunctions.
   *  - Triggers do not contain relational constructs.
+  *  - In a quantifier whose body contains a relational construct, every expression outside of `low`, `rel`, `active`
+  *    and calls of hyperfunctions is rigid (Gobra checks the same rule). Quantifiers over executions only are exempt,
+  *    since they are unrolled.
   */
 class HyperfuncsChecks(p: Program, hyper: Set[String], report: AbstractError => Unit) {
 
@@ -111,6 +114,8 @@ class HyperfuncsChecks(p: Program, hyper: Set[String], report: AbstractError => 
       m.body.foreach(checkStmt)
     }
 
+    checkRelationalQuantifiers(p)
+
     // everywhere: the arguments of low and rel, the executions, triggers, and the variables of type Exec
     p.visit {
       case l@SIFLowExp(e, _, _) => unaryArgument(e, "low", l.pos)
@@ -131,6 +136,31 @@ class HyperfuncsChecks(p: Program, hyper: Set[String], report: AbstractError => 
         }
       case l: Let => checkNoExecType(l.variable.typ, s"the variable ${l.variable.name}", l.pos)
     }
+  }
+
+  /** Does `e` contain `low`, `rel`, `active`, `lowEvent`, or a call of a hyperfunction? */
+  private def containsRelational(e: Exp): Boolean = e.exists {
+    case _: SIFLowExp | _: SIFLowEventExp | _: SIFRelExp | _: HFRelExp | _: HFActiveExp => true
+    case f: FuncApp => hyper(f.funcname)
+    case _ => false
+  }
+
+  /**
+    * A quantifier whose body contains a relational construct binds variables that have one value for all executions.
+    * Its body must not depend on a particular execution except through `low`, `rel`, and calls of hyperfunctions,
+    * whose arguments are evaluated per execution: in `forall i: Int :: 0 <= i && i < |s| ==> low(s[i])`, the
+    * executions may disagree on `|s|`, so the quantifier is rejected; `i < rel(|s|, 0)` names the execution.
+    * Quantifiers without relational constructs and quantifiers over executions only (which are unrolled) are not
+    * restricted. Nested quantifiers are checked with the outermost relational quantifier.
+    */
+  private def checkRelationalQuantifiers(n: Node): Unit = n match {
+    case q: QuantifiedExp if !q.isInstanceOf[ForPerm] && !q.variables.forall(v => isExecType(v.typ)) &&
+      containsRelational(q.exp) =>
+      multiplicity.perExecutionParts(q.exp, q.variables.map(_.name).toSet).foreach(part =>
+        error(s"In a quantifier over a relational assertion, every expression outside of low, rel, and calls of " +
+          s"hyperfunctions must have one value for all executions, but $part may differ between executions; use " +
+          "rel(e, i) to refer to its value in execution i.", positioned(part, q.pos)))
+    case _ => n.subnodes.foreach(checkRelationalQuantifiers)
   }
 
   private def unaryArgument(e: Exp, what: String, pos: Position): Unit =

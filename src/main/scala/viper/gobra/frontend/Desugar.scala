@@ -4180,7 +4180,9 @@ object Desugar extends LazyLogging {
           val src = meta(id, info)
           v.withInfo(src)
         case Some(d@in.Deref(_: in.Var, _)) => d
-        case Some(v) => violation(s"expected a variable or the dereference of a pointer but got $v")
+        // a variable of a quantifier over executions, which is unrolled (see `execQuantifierD`)
+        case Some(lit: in.IntLit) => lit
+        case Some(v) => violation(s"expected a variable, the dereference of a pointer, or an execution but got $v")
         case None => localVarContextFreeD(id, info)
       }
     }
@@ -4663,12 +4665,18 @@ object Desugar extends LazyLogging {
           })
 
         case PForall(vars, triggers, body) =>
-          for { (newVars, newTriggers, newBody) <- quantifierD(ctx, info)(vars, triggers, body)(ctx => exprD(ctx, info)) }
-            yield in.PureForall(newVars, newTriggers, newBody)(src)
+          def forall(ctx: FunctionContext, vars: Vector[PBoundVariable]): Writer[in.Expr] =
+            for { (newVars, newTriggers, newBody) <- quantifierD(ctx, info)(vars, triggers, body)(ctx => exprD(ctx, info)) }
+              yield in.PureForall(newVars, newTriggers, newBody)(src)
+          execQuantifierD(ctx, info)(vars) { (ctx, others) => if (others.isEmpty) exprD(ctx, info)(body) else forall(ctx, others) }
+            .fold(forall(ctx, vars))(_.map(_.reduceLeft[in.Expr](in.And(_, _)(src))))
 
         case PExists(vars, triggers, body) =>
-          for { (newVars, newTriggers, newBody) <- quantifierD(ctx, info)(vars, triggers, body)(ctx => exprD(ctx, info)) }
-            yield in.Exists(newVars, newTriggers, newBody)(src)
+          def exists(ctx: FunctionContext, vars: Vector[PBoundVariable]): Writer[in.Expr] =
+            for { (newVars, newTriggers, newBody) <- quantifierD(ctx, info)(vars, triggers, body)(ctx => exprD(ctx, info)) }
+              yield in.Exists(newVars, newTriggers, newBody)(src)
+          execQuantifierD(ctx, info)(vars) { (ctx, others) => if (others.isEmpty) exprD(ctx, info)(body) else exists(ctx, others) }
+            .fold(exists(ctx, vars))(_.map(_.reduceLeft[in.Expr](in.Or(_, _)(src))))
 
         case PImplication(left, right) => for {
           wcond <- go(left)
@@ -4689,12 +4697,16 @@ object Desugar extends LazyLogging {
           dExp <- go(exp)
         } yield in.Rel(dExp, in.IntLit(lit.lit)(src))(src)
 
-        // `rel(e, i)` with a parameter `i` of type `exec`: a case distinction over the executions
+        // `rel(e, i)` with a variable `i` of an unrolled execution quantifier: the literal it is replaced by;
+        // with a parameter `i` of type `exec`: a case distinction over the executions
         case PRel(exp, index) => for {
           dExp <- go(exp)
           dIndex <- go(index)
-        } yield (executions - 2 to 0 by -1).foldLeft[in.Expr](in.Rel(dExp, in.IntLit(executions - 1)(src))(src)) { (els, j) =>
-          in.Conditional(in.EqCmp(dIndex, in.IntLit(j)(src))(src), in.Rel(dExp, in.IntLit(j)(src))(src), els, dExp.typ)(src)
+        } yield dIndex match {
+          case lit: in.IntLit => in.Rel(dExp, lit)(src)
+          case _ => (executions - 2 to 0 by -1).foldLeft[in.Expr](in.Rel(dExp, in.IntLit(executions - 1)(src))(src)) { (els, j) =>
+            in.Conditional(in.EqCmp(dIndex, in.IntLit(j)(src))(src), in.Rel(dExp, in.IntLit(j)(src))(src), els, dExp.typ)(src)
+          }
         }
 
         case PElem(left, right) => for {
@@ -4868,6 +4880,29 @@ object Desugar extends LazyLogging {
       } yield (newVars, newTriggers, newBody)
     }
 
+    /**
+      * Quantifiers over executions (`forall i exec :: e`, `exists i exec :: e`) range over the executions
+      * 0, ..., k-1, where k is fixed for a verification run. They are unrolled: `copy` desugars the quantifier once for
+      * each assignment of executions to the variables of type `exec`, with these variables replaced by the literals
+      * and with the remaining variables (the second argument of `copy`) still bound.
+      * @return the copies, or `None` if no variable in `vars` has type `exec`
+      */
+    def execQuantifierD[T](ctx: FunctionContext, info: TypeInfo)(vars: Vector[PBoundVariable])
+                          (copy: (FunctionContext, Vector[PBoundVariable]) => Writer[T]): Option[Writer[Vector[T]]] = {
+      val (execVars, otherVars) = vars.partition(v => info.symbType(v.typ) == Type.ExecT)
+      if (execVars.isEmpty) None
+      else {
+        val assignments = execVars.foldLeft(Vector(Vector.empty[(PBoundVariable, Int)])) { (acc, v) =>
+          for (a <- acc; i <- 0 until executions) yield a :+ (v -> i)
+        }
+        Some(sequence(assignments.map { a =>
+          val copyCtx = ctx.copy
+          a.foreach { case (v, i) => copyCtx.addSubst(v.id, in.IntLit(i)(meta(v, info)), info) }
+          copy(copyCtx, otherVars)
+        }))
+      }
+    }
+
     def boundVariableD(x: PBoundVariable) : in.BoundVar =
       in.BoundVar(idName(x.id, info), typeD(info.symbType(x.typ), Addressability.boundVariable)(meta(x, info)))(meta(x, info))
 
@@ -4992,12 +5027,15 @@ object Desugar extends LazyLogging {
           predicateCallD(ctx, info)(n, perm)
 
         case PForall(vars, triggers, body) =>
-          for { (newVars, newTriggers, newBody) <- quantifierD(ctx, info)(vars, triggers, body)(ctx => assertionD(ctx, info)) }
-            yield newBody match {
-              case in.ExprAssertion(exprBody) =>
-                in.ExprAssertion(in.PureForall(newVars, newTriggers, exprBody)(src))(src)
-              case _ => in.SepForall(newVars, newTriggers, newBody)(src)
-            }
+          def forall(ctx: FunctionContext, vars: Vector[PBoundVariable]): Writer[in.Assertion] =
+            for { (newVars, newTriggers, newBody) <- quantifierD(ctx, info)(vars, triggers, body)(ctx => assertionD(ctx, info)) }
+              yield newBody match {
+                case in.ExprAssertion(exprBody) =>
+                  in.ExprAssertion(in.PureForall(newVars, newTriggers, exprBody)(src))(src)
+                case _ => in.SepForall(newVars, newTriggers, newBody)(src)
+              }
+          execQuantifierD(ctx, info)(vars) { (ctx, others) => if (others.isEmpty) assertionD(ctx, info)(body) else forall(ctx, others) }
+            .fold(forall(ctx, vars))(_.map(_.reduceLeft[in.Assertion](in.SepAnd(_, _)(src))))
 
         case _ => exprD(ctx, info)(n) map (in.ExprAssertion(_)(src)) // a boolean expression
       }

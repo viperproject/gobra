@@ -42,24 +42,24 @@ trait GhostTypeTyping extends BaseTyping { this : TypeInfoImpl =>
   }
 
   /**
-    * Execution identifiers have the same value in all executions. They are only allowed as parameters of hyperfuncs
-    * (including hyperfunc members of interfaces), where they select executions in `rel(e, i)` and in calls to other
-    * hyperfuncs.
+    * Execution identifiers have the same value in all executions. They are only allowed as parameters of hyperfuncs,
+    * where they select executions in `rel(e, i)` and in calls to other hyperfuncs, and as variables of quantifiers
+    * over executions (`forall i exec :: e`), which the desugarer unrolls.
     */
   private def execTypeMessages(n: PExecType): Messages = {
     def isHyperParam(p: PNode): Boolean = tree.parent(p).headOption match {
       case Some(_: PExplicitGhostParameter) => tree.parent(p).headOption.exists(isHyperParam)
       case Some(f: PFunctionDecl) => f.spec.isHyper && f.args.exists(_ eq p)
       case Some(m: PMethodDecl) => m.spec.isHyper && m.args.exists(_ eq p)
-      case Some(m: PMethodSig) => m.spec.isHyper && m.args.exists(_ eq p)
       case _ => false
     }
     val allowed = tree.parent(n).headOption.exists {
       case p: PNamedParameter => isHyperParam(p)
       case p: PUnnamedParameter => isHyperParam(p)
+      case _: PBoundVariable => true
       case _ => false
     }
-    error(n, "the type 'exec' is only allowed for parameters of hyperfuncs", !allowed) ++
+    error(n, "the type 'exec' is only allowed for parameters of hyperfuncs and quantified variables", !allowed) ++
       error(n, s"the type 'exec' requires hyperMode '${viper.gobra.frontend.Hyper.Enabled.name}' or '${viper.gobra.frontend.Hyper.EnabledExtended.name}'",
         config.hyperModeOrDefault != viper.gobra.frontend.Hyper.Enabled && config.hyperModeOrDefault != viper.gobra.frontend.Hyper.EnabledExtended)
   }

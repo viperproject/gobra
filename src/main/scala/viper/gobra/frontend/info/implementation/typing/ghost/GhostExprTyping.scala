@@ -57,7 +57,7 @@ trait GhostExprTyping extends BaseTyping { this: TypeInfoImpl =>
       // check that the quantifier `body` is either Boolean or an assertion
       assignableToSpec(body) ++
       // check that the user provided triggers when running with --requireTriggers
-      error(n, "found a quantifier without triggers.", config.requireTriggers && triggers.isEmpty)
+      error(n, "found a quantifier without triggers.", config.requireTriggers && triggers.isEmpty && !isExecQuantifier(vars))
 
     case n@PExists(vars, triggers, body) =>
       val mayInit = isEnclosingMayInit(n)
@@ -66,7 +66,7 @@ trait GhostExprTyping extends BaseTyping { this: TypeInfoImpl =>
       // check that the quantifier `body` is Boolean
       assignableToSpec(body) ++ assignableTo.errors(exprType(body), BooleanT, mayInit)(expr) ++
       // check that the user provided triggers when running with --requireTriggers
-      error(n, "found a quantifier without triggers.", config.requireTriggers && triggers.isEmpty)
+      error(n, "found a quantifier without triggers.", config.requireTriggers && triggers.isEmpty && !isExecQuantifier(vars))
 
     case n: PImplication =>
       val mayInit = isEnclosingMayInit(n)
@@ -136,6 +136,9 @@ trait GhostExprTyping extends BaseTyping { this: TypeInfoImpl =>
       val indexMessages = index match {
         case lit: PIntLit => error(n, s"executions are numbered from 0 to ${k - 1} (see option --hyperExecutions), but ${lit.lit} was provided. ",
           lit.lit < 0 || k <= lit.lit)
+        // e.g., `-1`
+        case _ if intConstantEval(index).exists(i => i < 0 || k <= i) =>
+          error(index, s"executions are numbered from 0 to ${k - 1} (see option --hyperExecutions), but ${intConstantEval(index).get} was provided. ")
         case _ => isExpr(index).out ++ error(index, s"expected an execution, i.e., an integer literal or an expression of type 'exec', but got $index",
           exprType(index) != ExecT)
       }
@@ -801,6 +804,9 @@ trait GhostExprTyping extends BaseTyping { this: TypeInfoImpl =>
     * @param triggers The sequence of triggers to be tested for validity.
     * @return True if `triggers` is a valid sequence of triggers.
     */
+  /** Quantifiers over executions only are unrolled, so they need no triggers. */
+  private def isExecQuantifier(vars: Vector[PBoundVariable]): Boolean = vars.forall(v => typeSymbType(v.typ) == ExecT)
+
   private def validTriggers(@unused vars: Vector[PBoundVariable], @unused triggers: Vector[PTrigger]) : Messages = {
     // TODO: As a temporary workaround, the validity checks for triggers are disabled because they are too restrictive.
     //       We should either extend the validity checks or, somehow, defer that task to Viper

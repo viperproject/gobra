@@ -137,13 +137,9 @@ isComparable: IS_COMPARABLE L_PAREN expression R_PAREN;
 
 low: LOW L_PAREN expression R_PAREN;
 
-// an execution: a literal, a variable bound by an execution quantifier (`forall i exec :: …`), or a parameter of type
-// `exec` of a hyperfunc
-executionIndex: integer | IDENTIFIER;
-
 lowc: LOWC L_PAREN R_PAREN;
 
-hyperRelExpr: REL L_PAREN expression COMMA executionIndex R_PAREN;
+hyperRelExpr: REL L_PAREN expression COMMA expression R_PAREN;
 
 typeOf: TYPE_OF L_PAREN expression R_PAREN;
 

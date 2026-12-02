@@ -9,7 +9,7 @@ package viper.hyperfuncs
 import viper.silver.ast._
 
 /**
-  * The input convention of the plugin for front ends that produce Viper ASTs (such as Gobra), as opposed to Viper's
+  * The input convention of the plugin for front ends that produce Viper ASTs, as opposed to Viper's
   * surface syntax:
   *
   *  - a hyperfunction is a Viper function with the annotation [[hyperfunctionKey]];

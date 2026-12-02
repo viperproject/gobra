@@ -7,11 +7,12 @@
 package viper.hyperfuncs
 
 import fastparse._
-import viper.silver.ast.Program
+import viper.silver.ast.{NoPosition, Program}
 import viper.silver.ast.utility.rewriter.StrategyBuilder
 import viper.silver.parser._
 import viper.silver.plugin.sif.{PLowEventExp, PLowEventKeyword, PLowExp, PLowKeyword, PRelKeyword}
 import viper.silver.plugin.{ParserPluginTemplate, SilverPlugin}
+import viper.silver.verifier.ConsistencyError
 
 import scala.annotation.unused
 import scala.collection.mutable
@@ -27,9 +28,9 @@ import scala.collection.mutable
   * { E }
   *
   * low(e)            // e agrees in the active executions (SIF plugin)
-  * rel(e, i)         // the value of e in execution i (0, 1, or an expression of type Exec); defined only if active(i)
+  * rel(e, i)         // the value of e in execution i (a literal or an expression of type Exec); defined only if active(i)
   * active(i)         // execution i is active at the current program point
-  * lowEvent          // both executions reach this point or none does (SIF plugin)
+  * lowEvent          // all executions reach this point or none does (SIF plugin)
   * forall i: Exec :: E, exists i: Exec :: E   // quantifiers over the executions
   * }}}
   *
@@ -112,6 +113,9 @@ class HyperfuncsPlugin(@unused reporter: viper.silver.reporter.Reporter,
   /** Builds the product program; runs after Viper's default plugins, in particular the termination plugin. */
   override def beforeVerify(input: Program): Program = {
     val transformer = new ExtendedProduct
+    if (HyperfuncsConfig.executions != transformer.executions)
+      reportError(ConsistencyError(s"This product construction relates ${transformer.executions} executions, but " +
+        s"${HyperfuncsConfig.executions} were requested.", NoPosition))
     transformer.Config.reportError = this.reportError
     // By default, the SIF plugin assumes at the start of every method that execution 0 is active, which removes the
     // case where only execution 1 is active as the mirror image of the case where only execution 0 is. This is sound

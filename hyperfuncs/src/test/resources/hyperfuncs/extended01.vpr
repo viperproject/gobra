@@ -1,7 +1,7 @@
 // Any copyright is dedicated to the Public Domain.
 // http://creativecommons.org/publicdomain/zero/1.0/
 
-// Port of Gobra's hyperfuncs/extended01.gobra (PR #1127): hyperfunctions with secret control flow. An execution may be
+// Hyperfunctions with secret control flow. An execution may be
 // inactive at a program point: `active(i)` says whether execution i is active, `rel(e, i)` is defined only if it is,
 // and `low` relates the active executions.
 

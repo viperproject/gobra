@@ -13,17 +13,23 @@ import viper.silver.plugin.sif.SIFRelExp
 case object PActiveKeyword extends PKw("active") with PKeywordLang
 
 private object PExecIndex {
+  /** Executions are numbered `0`, …, `k-1`. */
+  def checkLiteral(i: BigInt): Option[String] = {
+    val k = HyperfuncsConfig.executions
+    if (0 <= i && i < k) None else Some(s"executions are numbered from 0 to ${k - 1}, but $i was given.")
+  }
+
   def isExecType(t: PType): Boolean = t match {
     case d: PDomainType => d.domain.name == HyperfuncsAst.ExecTypeName && d.typeArgs.isEmpty
     case _ => false
   }
 
   /**
-    * Checks an execution index: an integer literal 0 or 1 (the SIF encoding relates two executions) or an expression
+    * Checks an execution index: an integer literal `0`, …, `k-1` (see [[HyperfuncsConfig.executions]]) or an expression
     * of type Exec.
     */
   def check(idx: PExp, t: TypeChecker, what: String): Option[String] = idx match {
-    case PIntLit(i) => if (i == 0 || i == 1) None else Some(s"The execution of $what must be 0 or 1, but is $i.")
+    case PIntLit(i) => checkLiteral(i).map(m => s"The execution of $what is out of range: $m")
     case _ =>
       t.checkTopTyped(idx, None)
       if (isExecType(idx.typ)) None
@@ -94,7 +100,7 @@ case class PHFExecLit(lit: PIntLit, execType: PDomainType)(val pos: (Position, P
   override def typecheck(t: TypeChecker, n: NameAnalyser): Option[Seq[String]] = {
     t.check(execType)
     typ = execType
-    if (lit.i == 0 || lit.i == 1) None else Some(Seq(s"An execution must be 0 or 1, but is ${lit.i}."))
+    PExecIndex.checkLiteral(lit.i).map(Seq(_))
   }
 
   override def typecheck(t: TypeChecker, n: NameAnalyser, expected: PType): Option[Seq[String]] =

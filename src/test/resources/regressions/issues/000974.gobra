@@ -1,0 +1,19 @@
+// Any copyright is dedicated to the Public Domain.
+// http://creativecommons.org/publicdomain/zero/1.0/
+
+package issue000974
+
+// ##(--hyperMode on)
+
+// Relational assertions are not allowed in the contracts of pure methods of interfaces, as for pure functions.
+type I interface {
+	//:: ExpectedOutput(type_error)
+	ensures low(x) ==> low(res)
+	decreases
+	pure F(x int) (res int)
+}
+
+//:: ExpectedOutput(type_error)
+ensures low(x) ==> low(res)
+decreases
+pure func G(x int) (res int)

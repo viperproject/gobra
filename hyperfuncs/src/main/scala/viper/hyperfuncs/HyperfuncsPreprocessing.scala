@@ -21,14 +21,15 @@ import scala.collection.mutable
   *
   *  0. Let-expressions whose bodies are relational are inlined (see [[inlineRelationalLets]]).
   *  1. Execution quantifiers `forall i: Exec :: e` (`exists`) are unrolled into a conjunction (disjunction) over the
-  *     two executions.
+  *     executions `0`, …, `k-1` ([[HyperfuncsConfig.executions]]).
   *  2. Execution identifiers become integers: parameters of type Exec get type Int and the implicit precondition
-  *     `0 <= i && i <= 1`, and `rel(e, i)` with a parameter `i` becomes `i == 0 ? rel(e, 0) : rel(e, 1)`. The
+  *     `0 <= i && i < k`, and `rel(e, i)` with a parameter `i` becomes the case distinction
+  *     `i == 0 ? rel(e, 0) : … : rel(e, k-1)`. The
   *     execution parameters of each hyperfunction are remembered, since they are passed once, not per execution.
   *  3. Hyperfunctions carry an annotation (see [[HyperfuncsAnnotations]]), which Viper's termination
   *     plugin copies to the termination proofs it generates for them. In their contracts and bodies, `low`, `rel` and `active` become calls of abstract marker
-  *     functions, since the termination plugin does not support the information-flow constructs (as in Gobra's
-  *     `HyperfuncMarkerTransformer`). [[unmark]] restores them after the termination plugin ran.
+  *     functions, since the termination plugin does not support the information-flow constructs. [[unmark]] restores
+  *     them after the termination plugin ran.
   */
 object HyperfuncsPreprocessing {
   val lowMarkerKey: String = "hyperfunctionLowMarker"
@@ -47,7 +48,7 @@ object HyperfuncsPreprocessing {
   private def unroll(q: QuantifiedExp): Exp = {
     val (execVars, others) = q.variables.partition(v => isExecType(v.typ))
     val assignments: Seq[Map[LocalVar, Exp]] = execVars.foldLeft(Seq(Map.empty[LocalVar, Exp])) { (acc, v) =>
-      for (m <- acc; i <- Seq(0, 1)) yield m + (v.localVar -> HFExecLit(i)(q.pos))
+      for (m <- acc; i <- 0 until HyperfuncsConfig.executions) yield m + (v.localVar -> HFExecLit(i)(q.pos))
     }
     // comparisons of execution literals are decided, such that instances like `0 != 0 && ...` disappear
     def decide(e: Exp): Exp = Simplifier.simplify(e.transform {
@@ -92,9 +93,12 @@ object HyperfuncsPreprocessing {
       val e2 = lowerExecutions(e)
       lowerExecutions(idx) match {
         case i: IntLit => SIFRelExp(e2, i)(r.pos, r.info, r.errT)
-        case i => CondExp(EqCmp(i, IntLit(0)(r.pos))(r.pos),
-          SIFRelExp(e2, IntLit(0)(r.pos))(r.pos, r.info, r.errT),
-          SIFRelExp(e2, IntLit(1)(r.pos))(r.pos, r.info, r.errT))(r.pos, r.info, r.errT)
+        case i =>
+          def relIn(j: Int): Exp = SIFRelExp(e2, IntLit(j)(r.pos))(r.pos, r.info, r.errT)
+          val k = HyperfuncsConfig.executions
+          (k - 2 to 0 by -1).foldLeft(relIn(k - 1)) { (els, j) =>
+            CondExp(EqCmp(i, IntLit(j)(r.pos))(r.pos), relIn(j), els)(r.pos, r.info, r.errT)
+          }
       }
     case a@HFActiveExp(idx) => HFActiveExp(lowerExecutions(idx))(a.pos, a.info, a.errT)
   })
@@ -123,7 +127,7 @@ object HyperfuncsPreprocessing {
         // implicit range of the execution parameters
         val ranges = f.formalArgs.filter(a => isExecType(a.typ)).map { a =>
           val v = LocalVar(a.name, Int)(a.pos)
-          And(LeCmp(IntLit(0)(a.pos), v)(a.pos), LeCmp(v, IntLit(1)(a.pos))(a.pos))(a.pos)
+          And(LeCmp(IntLit(0)(a.pos), v)(a.pos), LtCmp(v, IntLit(HyperfuncsConfig.executions)(a.pos))(a.pos))(a.pos)
         }
         val lowered = lowerExecutions(f)
         lowered.copy(pres = ranges ++ lowered.pres)(lowered.pos, lowered.info, lowered.errT)

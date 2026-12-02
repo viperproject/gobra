@@ -381,7 +381,7 @@ object Config {
 
   val enableExperimentalHyperFeaturesOptionName = "enableExperimentalHyperFeatures"
   val experimentalHyperfuncsMessage: String = "hyperfuncs are an experimental feature. Pass the flag " +
-    "--experimentalHyperfuncs to allow them. This feature may change in the future."
+    "--experimentalHyperfuncs to allow them."
 
   /** Options that must not appear in the `other` field of a JSON config because their paths
     * cannot be correctly resolved (they are turned into Source objects before path resolution). */

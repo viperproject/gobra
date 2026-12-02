@@ -1,7 +1,7 @@
 // Any copyright is dedicated to the Public Domain.
 // http://creativecommons.org/publicdomain/zero/1.0/
 
-// The static rules of hyperfunctions, as in Gobra: where relational constructs may appear, unary arguments of low and
+// The static rules of hyperfunctions: where relational constructs may appear, unary arguments of low and
 // rel, execution identifiers, and rigid bodies.
 
 field f: Int

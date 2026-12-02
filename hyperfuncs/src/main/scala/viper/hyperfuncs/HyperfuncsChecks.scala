@@ -12,8 +12,7 @@ import viper.silver.plugin.sif.{SIFLowEventExp, SIFLowExp, SIFRelExp}
 import viper.silver.verifier.{AbstractError, ConsistencyError}
 
 /**
-  * The static rules of the hyperfunction language, as implemented in Gobra, checked on the Viper AST after type
-  * checking:
+  * The static rules of the hyperfunction language, checked on the Viper AST after type checking:
   *
   *  - Relational constructs (`low`, `rel`, `active`, `lowEvent`, execution quantifiers, and calls of hyperfunctions)
   *    may appear only in hyperfunctions, in method pre- and postconditions, loop invariants, `assert`, `assume`,
@@ -21,7 +20,7 @@ import viper.silver.verifier.{AbstractError, ConsistencyError}
   *    functions do not call hyperfunctions, relational constructs are not allowed in domains, in statements that
   *    compute values (assignments, calls, `fold`, ...), or in the conditions of `if` and `while`.
   *  - The argument of `low` and `rel` is unary: it contains no relational construct.
-  *  - Executions are identified by the literals 0 and 1 or by values of type `Exec`, which is allowed only for
+  *  - Executions are identified by the literals `0`, …, `k-1` or by values of type `Exec`, which is allowed only for
   *    parameters of hyperfunctions and for variables bound by execution quantifiers; the execution of `rel` and
   *    `active` and the arguments for `Exec` parameters are literals or such variables.
   *  - The body of a hyperfunction with a non-boolean result must be rigid, i.e., have one value for the tuple of

@@ -37,6 +37,7 @@ trait ViperBackend extends CliEnumConverter.EnumCase {
       options ++= Vector("--plugin", "viper.hyperfuncs.HyperfuncsPlugin")
       // Gobra's type checker enforces the static rules of hyperfuncs
       HyperfuncsConfig.checkStaticRules = false
+      HyperfuncsConfig.executions = config.hyperExecutionsOrDefault
       // since Gobra adds gotos to handle return statements, which might jump out of a loop, we cannot use the default
       // encoding of gotos in the SIFExtendedTransformer:
       HyperfuncsConfig.enableGotoLowEventEncoding = true

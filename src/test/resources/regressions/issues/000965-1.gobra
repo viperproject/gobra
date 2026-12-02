@@ -1,0 +1,14 @@
+// Any copyright is dedicated to the Public Domain.
+// http://creativecommons.org/publicdomain/zero/1.0/
+
+package issue000965
+
+// ##(-I ./ --hyperMode on --experimentalHyperfuncs)
+import pkg "000965"
+
+// An imported hyperfunc is a hyperfunc: it may be used in contracts, and its definition is known.
+requires s.IsLow()
+ensures  low(res)
+func use(s pkg.Struct) (res int) {
+	return s.GetX()
+}

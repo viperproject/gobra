@@ -1,11 +1,22 @@
 // Any copyright is dedicated to the Public Domain.
 // http://creativecommons.org/publicdomain/zero/1.0/
 
-package relpredunfolding01
+package issue000879
 
 // ##(--hyperMode on)
 
-// Unfolding a relational predicate around a unary expression gives a value per execution.
+pred Pred(x *int) {
+	acc(x) && low(*x)
+}
+
+requires Pred(x)
+requires (unfolding Pred(x) in *x) == 0
+func test(x *int) {
+	assert unfolding Pred(x) in low(*x)
+}
+
+// Unfolding a relational predicate around a unary expression gives a value per execution, also in old expressions,
+// lets, pure functions, and branch conditions.
 
 type Cell struct { v int }
 

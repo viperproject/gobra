@@ -5,7 +5,7 @@
 
 package execparamsfail01
 
-// `exec` is only allowed for parameters of hyperfuncs.
+// `exec` is only allowed for parameters of hyperfuncs and quantified variables.
 
 //:: ExpectedOutput(type_error)
 func NotHyper(i exec) {}
@@ -24,6 +24,11 @@ decreases
 //:: ExpectedOutput(type_error)
 hyperfunc IntIndex(x, i int) bool { return rel(x, i) == 0 }
 
+// the index of `rel` may be any expression syntactically, e.g., `1 + 1`, but must be a literal or have type `exec`
+decreases
+//:: ExpectedOutput(type_error)
+hyperfunc ExprIndex(x int) bool { return rel(x, 1 + 1) == 0 }
+
 // an `exec` value is not an integer
 decreases
 //:: ExpectedOutput(type_error)
@@ -36,3 +41,8 @@ hyperfunc Agree(x int, i, j exec) bool { return rel(x, i) == rel(x, j) }
 //:: ExpectedOutput(type_error)
 requires Agree(x, 0, y)
 func IntArgument(x, y int)
+
+// Like parameters of type exec, variables of quantifiers over executions are not integers.
+//:: ExpectedOutput(type_error)
+requires forall i exec :: rel(x, i) < i
+func NotAnInteger(x int)

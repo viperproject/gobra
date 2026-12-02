@@ -5,7 +5,7 @@ package lowcomponents01
 
 // ##(--hyperMode on)
 
-// `low(e)` for a struct or an array holds iff all fields or elements are low, as for Go's `==`.
+// `low(e)` for a struct or an array holds iff all fields or elements are low, as for Gobra's ghost equality `===`.
 
 type H struct { E uint8; M [3]byte }
 

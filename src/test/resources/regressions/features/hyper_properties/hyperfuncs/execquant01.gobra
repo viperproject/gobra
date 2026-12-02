@@ -19,7 +19,7 @@ func FromFirst(x int) {}
 // Bounded leakage: among the k executions, two outputs agree (with k = 3: at most two distinct outputs).
 decreases
 hyperfunc SomeTwoAgree(x int) bool {
-	return exists i exec, j exec :: i < j && rel(x, i) == rel(x, j)
+	return exists i exec, j exec :: i != j && rel(x, i) == rel(x, j)
 }
 
 ensures r == 0 || r == 1
@@ -48,10 +48,3 @@ ensures  forall i exec, j exec :: i != j ==> rel(r, i) + rel(r, j) >= 0
 func NonNegative(x int) (r int) {
 	return x
 }
-
-ghost
-requires len(s) == 3 && low(len(s))
-requires forall i exec :: forall j int :: 0 <= j && j < 3 ==> (j == i ==> rel(s[j], i) == 1)
-ensures  forall i exec :: rel(s[i], i) == 1
-decreases
-func Diagonal(s seq[int]) {}

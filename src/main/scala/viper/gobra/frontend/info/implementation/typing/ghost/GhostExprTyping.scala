@@ -58,8 +58,8 @@ trait GhostExprTyping extends BaseTyping { this: TypeInfoImpl =>
       // check that the quantifier `body` is either Boolean or an assertion
       assignableToSpec(body) ++
       // check that the user provided triggers when running with --requireTriggers
-      error(n, "found a quantifier without triggers.", config.requireTriggers && triggers.isEmpty) ++
-      relationalQuantifierMessages(body)
+      error(n, "found a quantifier without triggers.", config.requireTriggers && triggers.isEmpty && !isExecQuantifier(vars)) ++
+      relationalQuantifierMessages(vars, body)
 
     case n@PExists(vars, triggers, body) =>
       val mayInit = isEnclosingMayInit(n)
@@ -68,8 +68,8 @@ trait GhostExprTyping extends BaseTyping { this: TypeInfoImpl =>
       // check that the quantifier `body` is Boolean
       assignableToSpec(body) ++ assignableTo.errors(exprType(body), BooleanT, mayInit)(expr) ++
       // check that the user provided triggers when running with --requireTriggers
-      error(n, "found a quantifier without triggers.", config.requireTriggers && triggers.isEmpty) ++
-      relationalQuantifierMessages(body)
+      error(n, "found a quantifier without triggers.", config.requireTriggers && triggers.isEmpty && !isExecQuantifier(vars)) ++
+      relationalQuantifierMessages(vars, body)
 
     case n: PImplication =>
       val mayInit = isEnclosingMayInit(n)
@@ -139,6 +139,9 @@ trait GhostExprTyping extends BaseTyping { this: TypeInfoImpl =>
       val indexMessages = index match {
         case lit: PIntLit => error(n, s"executions are numbered from 0 to ${k - 1} (see option --hyperExecutions), but ${lit.lit} was provided. ",
           lit.lit < 0 || k <= lit.lit)
+        // e.g., `-1`
+        case _ if intConstantEval(index).exists(i => i < 0 || k <= i) =>
+          error(index, s"executions are numbered from 0 to ${k - 1} (see option --hyperExecutions), but ${intConstantEval(index).get} was provided. ")
         case _ => isExpr(index).out ++ error(index, s"expected an execution, i.e., an integer literal or an expression of type 'exec', but got $index",
           exprType(index) != ExecT)
       }
@@ -337,10 +340,11 @@ trait GhostExprTyping extends BaseTyping { this: TypeInfoImpl =>
     * except through these constructs, whose arguments are evaluated per execution. Otherwise, the quantifier would be
     * ambiguous: in `forall i int :: 0 <= i && i < len(s) ==> low(s[i])`, the executions may disagree on `len(s)`.
     * Such a body must name the execution, e.g., `i < rel(len(s), 0)`. Quantifiers without relational constructs are
-    * evaluated in each execution and are not restricted.
+    * evaluated in each execution and are not restricted, nor are quantifiers over executions only
+    * (`forall i exec :: e`), which are unrolled. The Viper plugin of hyperfuncs checks the same rule.
     */
-  private[typing] def relationalQuantifierMessages(body: PExpression): Messages =
-    if (!containsRelational(body)) noMessages
+  private[typing] def relationalQuantifierMessages(vars: Vector[PBoundVariable], body: PExpression): Messages =
+    if (isExecQuantifier(vars) || !containsRelational(body)) noMessages
     else perExecutionParts(body).flatMap(e => error(e, s"in a quantifier over a relational assertion, every " +
       s"expression outside of low, rel, and calls to hyperfuncs must have one value for all executions, but $e may " +
       "differ between executions; use rel(e, i) to refer to its value in execution i"))
@@ -371,8 +375,9 @@ trait GhostExprTyping extends BaseTyping { this: TypeInfoImpl =>
     e match {
       case _: PLow | _: PLowContext | _: PRel => Vector.empty
       case n: PInvoke if isHyperCall(n) => Vector.empty
-      case q: PForall => if (containsRelational(q.body)) Vector.empty else perExecutionParts(q.body)
-      case q: PExists => if (containsRelational(q.body)) Vector.empty else perExecutionParts(q.body)
+      // quantifiers over executions are unrolled, so their bodies belong to this quantifier
+      case q: PForall => if (containsRelational(q.body) && !isExecQuantifier(q.vars)) Vector.empty else perExecutionParts(q.body)
+      case q: PExists => if (containsRelational(q.body) && !isExecQuantifier(q.vars)) Vector.empty else perExecutionParts(q.body)
       case n: PNamedOperand => entity(n.id) match {
         case _: BoundVariable => Vector.empty
         case _: InParameter if exprType(n) == ExecT => Vector.empty
@@ -868,6 +873,9 @@ trait GhostExprTyping extends BaseTyping { this: TypeInfoImpl =>
     * @param triggers The sequence of triggers to be tested for validity.
     * @return True if `triggers` is a valid sequence of triggers.
     */
+  /** Quantifiers over executions only are unrolled, so they need no triggers. */
+  private def isExecQuantifier(vars: Vector[PBoundVariable]): Boolean = vars.forall(v => typeSymbType(v.typ) == ExecT)
+
   private def validTriggers(@unused vars: Vector[PBoundVariable], @unused triggers: Vector[PTrigger]) : Messages = {
     // TODO: As a temporary workaround, the validity checks for triggers are disabled because they are too restrictive.
     //       We should either extend the validity checks or, somehow, defer that task to Viper

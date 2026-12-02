@@ -10,18 +10,24 @@ import viper.silver.ast.{Info, Infoed, NoInfo, Node, Positioned, Program}
 
 /**
   * Configuration of the plugin. Viper instantiates the plugin itself, so front ends that run Viper in the same process
-  * (such as Gobra) configure it here before verification. As for the SIF plugin's own configuration, the settings are
+  * configure it here before verification. As for the SIF plugin's own configuration, the settings are
   * global: they apply to all programs verified until they are changed.
   */
 object HyperfuncsConfig {
   /**
+    * The number k of executions that relational assertions relate; executions are numbered `0`, …, `k-1`. The product
+    * construction of this plugin ([[ExtendedProduct]]) relates two executions and rejects other values.
+    */
+  var executions: Int = 2
+
+  /**
     * Whether the plugin checks the static rules of hyperfunctions ([[HyperfuncsChecks]]). Front ends that enforce
-    * these rules on their own language (such as Gobra's type checker) turn it off, since their generated Viper code
+    * these rules on their own language (e.g., in their type checker) turn it off, since their generated Viper code
     * need not satisfy them literally.
     */
   var checkStaticRules: Boolean = true
 
-  /** Whether `rel` may be used (Gobra: only with `--enableExperimentalHyperFeatures`). */
+  /** Whether `rel` may be used. */
   var enableRel: Boolean = true
 
   /** The SIF plugin's experimental features (see `SIFExtendedTransformer.Config`). */

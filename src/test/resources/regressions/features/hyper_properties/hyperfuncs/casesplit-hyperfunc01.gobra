@@ -1,0 +1,33 @@
+// Any copyright is dedicated to the Public Domain.
+// http://creativecommons.org/publicdomain/zero/1.0/
+
+package casesplithyperfunc01
+
+// ##(--hyperMode on --experimentalHyperfuncs)
+
+// Relational case splits (see casesplit01) also find premises in the bodies of hyperfuncs.
+
+decreases
+hyperfunc NonInterf(input, output any) bool {
+	return low(input) ==> low(output)
+}
+
+// The branch condition depends on the input, which is low whenever the premise of NonInterf holds.
+ensures NonInterf(x, res)
+ensures res >= 0
+func Abs(x int) (res int) {
+	if x < 0 {
+		return -x
+	}
+	return x
+}
+
+// The output still depends on the secret when the input is low.
+//:: ExpectedOutput(postcondition_error:assertion_error)
+ensures NonInterf(x, res)
+func Leak(x int, secret int) (res int) {
+	if x < 0 {
+		return secret
+	}
+	return x
+}

@@ -42,7 +42,7 @@ func (c *Cell) WrongAbs() (res int) {
 	return res
 }
 
-// a caller with a relational specification uses the unary contract in both executions
+// a caller with a relational specification uses the unary contract in each execution
 requires c.Mem() && unfolding c.Mem() in low(c.v)
 ensures  c.Mem() && res >= 0
 func (c *Cell) Twice() (res int) {

@@ -11,7 +11,7 @@ hyperfunc Monotone(x, y int) bool {
 	return rel(x, 0) <= rel(x, 1) ==> rel(y, 0) <= rel(y, 1)
 }
 
-// A non-boolean hyperfunc: the distance between the two executions.
+// A non-boolean hyperfunc: the distance between executions 0 and 1.
 decreases
 hyperfunc Dist(x int) int {
 	return rel(x, 0) - rel(x, 1) >= 0 ? rel(x, 0) - rel(x, 1) : rel(x, 1) - rel(x, 0)

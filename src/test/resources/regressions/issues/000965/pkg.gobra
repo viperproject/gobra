@@ -1,0 +1,21 @@
+// Any copyright is dedicated to the Public Domain.
+// http://creativecommons.org/publicdomain/zero/1.0/
+
+package pkg
+
+// ##(--hyperMode on --experimentalHyperfuncs)
+
+type Struct struct {
+	x int
+	y *int
+}
+
+decreases
+hyperfunc (s Struct) IsLow() bool {
+	return low(s.x)
+}
+
+decreases
+pure func (s Struct) GetX() int {
+	return s.x
+}

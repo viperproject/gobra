@@ -6,7 +6,7 @@
 // A small library of security definitions, defined once as hyperfuncs and reused by clients.
 package security
 
-// Non-interference: if the inputs agree in both executions, so do the outputs.
+// Non-interference: if the inputs agree in all executions, so do the outputs.
 decreases
 hyperfunc NonInterf(input, output any) bool {
 	return low(input) ==> low(output)

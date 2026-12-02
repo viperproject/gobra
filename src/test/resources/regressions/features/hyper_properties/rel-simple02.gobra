@@ -3,7 +3,7 @@
 
 package relsimple02
 
-// hyperMode "on" (the low-guard encoding) supports rel expressions; executions are numbered 0 and 1
+// hyperMode "on" (the low-guard encoding) supports rel expressions; executions are numbered 0, ..., k-1 (here, k = 2)
 // ##(--hyperMode on)
 
 requires rel(i, 0) == rel(i, 1)
@@ -25,7 +25,7 @@ func baz(i int) (res int) {
     return -i
 }
 
-// relations can mix both executions arbitrarily
+// relations can mix the executions arbitrarily
 requires rel(x, 0) == rel(y, 1) && rel(y, 0) == rel(x, 1)
 ensures  rel(res, 0) == rel(res, 1)
 func swapInvariant(x, y int) (res int) {

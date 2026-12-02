@@ -16,6 +16,7 @@ import viper.gobra.frontend.info.base.Type
 import viper.gobra.frontend.info.base.Type._
 import viper.gobra.frontend.info.implementation.TypeInfoImpl
 import viper.gobra.frontend.info.implementation.property.{AssignMode, StrictAssignMode}
+import viper.gobra.frontend.info.implementation.resolution.MemberPath
 import viper.gobra.frontend.info.implementation.typing.BaseTyping
 import viper.gobra.util.Violation.violation
 
@@ -57,7 +58,8 @@ trait GhostExprTyping extends BaseTyping { this: TypeInfoImpl =>
       // check that the quantifier `body` is either Boolean or an assertion
       assignableToSpec(body) ++
       // check that the user provided triggers when running with --requireTriggers
-      error(n, "found a quantifier without triggers.", config.requireTriggers && triggers.isEmpty)
+      error(n, "found a quantifier without triggers.", config.requireTriggers && triggers.isEmpty) ++
+      relationalQuantifierMessages(body)
 
     case n@PExists(vars, triggers, body) =>
       val mayInit = isEnclosingMayInit(n)
@@ -66,7 +68,8 @@ trait GhostExprTyping extends BaseTyping { this: TypeInfoImpl =>
       // check that the quantifier `body` is Boolean
       assignableToSpec(body) ++ assignableTo.errors(exprType(body), BooleanT, mayInit)(expr) ++
       // check that the user provided triggers when running with --requireTriggers
-      error(n, "found a quantifier without triggers.", config.requireTriggers && triggers.isEmpty)
+      error(n, "found a quantifier without triggers.", config.requireTriggers && triggers.isEmpty) ++
+      relationalQuantifierMessages(body)
 
     case n: PImplication =>
       val mayInit = isEnclosingMayInit(n)
@@ -326,6 +329,70 @@ trait GhostExprTyping extends BaseTyping { this: TypeInfoImpl =>
       }
     }
     go(n)
+  }
+
+  /**
+    * A quantifier whose body contains a relational construct (`low`, `lowContext`, `rel`, or a call to a hyperfunc)
+    * binds variables that have one value for all executions. Its body must not depend on a particular execution
+    * except through these constructs, whose arguments are evaluated per execution. Otherwise, the quantifier would be
+    * ambiguous: in `forall i int :: 0 <= i && i < len(s) ==> low(s[i])`, the executions may disagree on `len(s)`.
+    * Such a body must name the execution, e.g., `i < rel(len(s), 0)`. Quantifiers without relational constructs are
+    * evaluated in each execution and are not restricted.
+    */
+  private[typing] def relationalQuantifierMessages(body: PExpression): Messages =
+    if (!containsRelational(body)) noMessages
+    else perExecutionParts(body).flatMap(e => error(e, s"in a quantifier over a relational assertion, every " +
+      s"expression outside of low, rel, and calls to hyperfuncs must have one value for all executions, but $e may " +
+      "differ between executions; use rel(e, i) to refer to its value in execution i"))
+
+  private def containsRelational(n: PNode): Boolean = (n +: allChildren(n)).exists {
+    case _: PLow | _: PLowContext | _: PRel => true
+    case inv: PInvoke => isHyperCall(inv)
+    case _ => false
+  }
+
+  /** Whether values of type `t` refer to memory, which differs between executions. */
+  private def isReferenceType(t: Type): Boolean = underlyingType(t) match {
+    case _: PointerT | _: SliceT | _: MapT | _: ChannelT | _: InterfaceT | _: FunctionT => true
+    case _ => false
+  }
+
+  /**
+    * The maximal subexpressions of the body `e` of a relational quantifier that may have a different value in each
+    * execution: program variables, reads of the heap, permissions, and calls with arguments that refer to memory.
+    * The arguments of `low`, `rel`, and calls to hyperfuncs are evaluated per execution by definition. Nested relational
+    * quantifiers are checked on their own.
+    */
+  private def perExecutionParts(e: PExpression): Vector[PExpression] = {
+    def sub(n: PNode): Vector[PExpression] = tree.child(n).flatMap {
+      case c: PExpression => perExecutionParts(c)
+      case _ => Vector.empty
+    }
+    e match {
+      case _: PLow | _: PLowContext | _: PRel => Vector.empty
+      case n: PInvoke if isHyperCall(n) => Vector.empty
+      case q: PForall => if (containsRelational(q.body)) Vector.empty else perExecutionParts(q.body)
+      case q: PExists => if (containsRelational(q.body)) Vector.empty else perExecutionParts(q.body)
+      case n: PNamedOperand => entity(n.id) match {
+        case _: BoundVariable => Vector.empty
+        case _: InParameter if exprType(n) == ExecT => Vector.empty
+        case _: Variable => Vector(n)
+        case _ => Vector.empty
+      }
+      case _: PAccess | _: PPredicateAccess | _: PDeref => Vector(e)
+      case n: PDot => resolve(n) match {
+        case Some(ap.FieldSelection(base, _, path, _)) =>
+          if (isReferenceType(exprType(base)) || path.contains(MemberPath.Deref)) Vector(e)
+          else perExecutionParts(base)
+        case _ => sub(n)
+      }
+      case n: PIndexedExp => underlyingType(exprType(n.base)) match {
+        case _: SliceT | _: MapT => Vector(e)
+        case _ => sub(n)
+      }
+      case n: PInvoke if n.args.exists(a => isReferenceType(exprType(a))) => Vector(e)
+      case n => sub(n)
+    }
   }
 
   /**

@@ -162,3 +162,17 @@ method onlyOne(x: Int, s: Bool)
     assert Agree(x, 0, 1)
   }
 }
+
+// A relational quantifier over the elements of a sequence: the bound is the length in execution 0, since the
+// executions may disagree on |s| (restrictions04.vpr).
+hyperfunction LowElements(s: Seq[Int]): Bool
+  requires AllActive()
+{ low(|s|) && forall i: Int :: { s[i] } 0 <= i && i < rel(|s|, 0) ==> low(s[i]) }
+
+method lowElements(s: Seq[Int])
+  requires AllActive()
+  requires LowElements(s)
+  requires 0 < |s|
+{
+  assert low(s[0])
+}

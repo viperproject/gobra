@@ -8,7 +8,7 @@ package issue000883
 // Converting a literal string to a []byte yields a slice with low length and low contents.
 ensures acc(res)
 ensures low(len(res))
-ensures forall i int :: { res[i] } 0 <= i && i < len(res) && low(i) ==> low(res[i])
+ensures forall i int :: { res[i] } 0 <= i && i < rel(len(res), 0) && low(i) ==> low(res[i])
 func test1() (res []byte) {
 	res := []byte("test")
 }
@@ -17,7 +17,7 @@ func test1() (res []byte) {
 requires low(s)
 ensures  acc(res)
 ensures  low(len(res))
-ensures  forall i int :: { res[i] } 0 <= i && i < len(res) && low(i) ==> low(res[i])
+ensures  forall i int :: { res[i] } 0 <= i && i < rel(len(res), 0) && low(i) ==> low(res[i])
 func test2(s string) (res []byte) {
 	res := []byte(s)
 }

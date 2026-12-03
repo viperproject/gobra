@@ -49,12 +49,13 @@ func (p *Person) UpdateIDBad(id int) {
 	fold p.Mem()
 }
 
-// The contents of a slice are low. The quantified variable `i` denotes the same index in all executions.
+// The contents of a slice are low. The quantified variable `i` denotes the same index in all executions, and the
+// bound refers to the length in execution 0, since the length of `s` may differ between executions.
 requires forall i int :: { &s[i] } 0 <= i && i < len(s) ==> acc(&s[i])
 decreases
 hyperfunc LowContents(s []int) bool {
 	return low(len(s)) &&
-		forall i int :: { &s[i] } 0 <= i && i < len(s) ==> low(s[i])
+		forall i int :: { &s[i] } 0 <= i && i < rel(len(s), 0) ==> low(s[i])
 }
 
 requires forall i int :: { &s[i] } 0 <= i && i < len(s) ==> acc(&s[i], 1/2)

@@ -84,6 +84,10 @@ Checked after type checking; violations are reported as consistency errors:
   must be projected with `rel(e, i)`, also the value of a parameter with the precondition `low(n)` (`rel(n, 0)`).
   Only `Exec` parameters are rigid. Boolean bodies are lifted.
 - `lowEvent` is not allowed in hyperfunctions; relational constructs are not valid triggers.
+- In a quantifier whose body contains `low`, `rel`, `active`, `lowEvent` or a call of a hyperfunction, every expression
+  outside of these constructs must have one value for all executions: literals, bound variables, `Exec` variables, and
+  operators over them. Per-execution values (variables, heap reads, access predicates, ordinary function calls) must be
+  projected with `rel(e, i)`. Quantifiers over `Exec` only are unrolled and not restricted.
 
 ## Implementation
 
@@ -133,4 +137,4 @@ Expected errors are annotated in the test files with `//:: ExpectedOutput(error.
 
 | directory | what |
 |---|---|
-| [src/test/resources/hyperfuncs](src/test/resources/hyperfuncs) | `activation01.vpr` (methods are verified for every activation), `extended01.vpr` (hyperfunctions with secret control flow, with explicit activity preconditions), `features01.vpr` (execution quantifiers and parameters, guards, explicit activity preconditions (missing ones are rejected, also for reads through other hyperfunctions), total `low`, `let`, relational predicates calling hyperfunctions, loops on secrets, `lowEvent`, termination and postconditions of hyperfunctions), `restrictions01-03.vpr` (the static rules and type errors) |
+| [src/test/resources/hyperfuncs](src/test/resources/hyperfuncs) | `activation01.vpr` (methods are verified for every activation), `extended01.vpr` (hyperfunctions with secret control flow, with explicit activity preconditions), `features01.vpr` (execution quantifiers and parameters, guards, explicit activity preconditions (missing ones are rejected, also for reads through other hyperfunctions), total `low`, `let`, relational predicates calling hyperfunctions, loops on secrets, `lowEvent`, termination and postconditions of hyperfunctions), `restrictions01-04.vpr` (the static rules and type errors) |

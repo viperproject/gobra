@@ -1,0 +1,14 @@
+// Any copyright is dedicated to the Public Domain.
+// http://creativecommons.org/publicdomain/zero/1.0/
+
+package issue000965
+
+// ##(-I ./ --hyperMode on --experimentalHyperfuncs)
+import pkg "000965"
+
+// An imported hyperfunc is a hyperfunc: ordinary pure functions cannot call it.
+decreases
+pure func f(s pkg.Struct) bool {
+	//:: ExpectedOutput(type_error)
+	return s.IsLow()
+}

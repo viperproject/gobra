@@ -89,7 +89,13 @@ class AssertionEncoding extends Encoding {
     case n@ in.Rel(e, i) => for {
       ve <- ctx.expression(e)
       vi <- ctx.expression(i)
-    } yield withSrc(SIFRelExp(ve, vi.asInstanceOf[vpr.IntLit]), n)
+      // `ExecutionsTransform` turns the index into a literal
+      lit = vi match {
+        case l: vpr.IntLit => l
+        case other => Violation.violation(s"Expected a literal as the index of rel, but got $other")
+      }
+    } yield withSrc(SIFRelExp(ve, lit), n)
+    case n@ in.Active(i) => for { vi <- ctx.expression(i) } yield withSrc(viper.hyperfuncs.HFActiveExp(vi), n)
   }
 
   /**

@@ -201,7 +201,8 @@ case class PureMethod(
                        override val terminationMeasures: Vector[TerminationMeasure],
                        override val backendAnnotations: Vector[BackendAnnotation],
                        body: Option[Expr],
-                       isOpaque: Boolean
+                       isOpaque: Boolean,
+                       isHyper: Boolean,
                      )(val info: Source.Parser.Info) extends Member with MethodMember {
   require(results.size <= 1)
 }
@@ -259,7 +260,8 @@ case class PureFunction(
                          override val terminationMeasures: Vector[TerminationMeasure],
                          override val backendAnnotations: Vector[BackendAnnotation],
                          body: Option[Expr],
-                         isOpaque: Boolean
+                         isOpaque: Boolean,
+                         isHyper: Boolean,
                        )(val info: Source.Parser.Info) extends Member with FunctionMember {
   require(results.size <= 1)
 }
@@ -717,8 +719,23 @@ case class LowContext()(val info: Source.Parser.Info) extends Expr {
   override val typ: Type = BoolT(Addressability.rValue)
 }
 
-case class Rel(exp: Expr, lit: IntLit)(val info: Source.Parser.Info) extends Expr {
+/** `rel(e, i)`: `e` in execution `i`, a literal or an execution identifier (see [[ExecT]]). */
+case class Rel(exp: Expr, index: Expr)(val info: Source.Parser.Info) extends Expr {
   override val typ: Type = exp.typ
+}
+
+/** `active(i)`: execution `i` is active at the current program point. */
+case class Active(index: Expr)(val info: Source.Parser.Info) extends Expr {
+  override val typ: Type = BoolT(Addressability.rValue)
+}
+
+/** The type `exec` of execution identifiers: integers of the kind [[TypeBounds.ExecutionIdentifier]]. */
+object ExecT {
+  def apply(addressability: Addressability): IntT = IntT(addressability, TypeBounds.ExecutionIdentifier)
+  def unapply(t: Type): Boolean = t match {
+    case IntT(_, TypeBounds.ExecutionIdentifier) => true
+    case _ => false
+  }
 }
 
 /* ** Higher-order predicate expressions */

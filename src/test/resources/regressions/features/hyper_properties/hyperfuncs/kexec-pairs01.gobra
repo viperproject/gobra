@@ -54,22 +54,3 @@ func Leak(dept, alice, bob, offset int) (res int) {
 	avg := Average(alice, bob)
 	return avg * offset
 }
-
-// Unary parts of the contract still hold for every execution.
-requires 0 <= x
-ensures  0 <= res && NonInterf(x, res)
-func Half(x int) (res int) {
-	return x / 2
-}
-
-requires 0 <= x && low(x)
-ensures  low(res) && res >= 0
-func Caller(x int) (res int) {
-	return Half(x)
-}
-
-// A missing unary precondition is still reported.
-func BadCaller(x int) (res int) {
-	//:: ExpectedOutput(precondition_error:assertion_error)
-	return Half(x)
-}

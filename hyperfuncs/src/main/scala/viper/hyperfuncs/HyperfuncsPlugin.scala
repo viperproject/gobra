@@ -66,7 +66,7 @@ class HyperfuncsPlugin(@unused reporter: viper.silver.reporter.Reporter,
   override def beforeResolve(input: PProgram): PProgram = {
     val hyper = input.functions.filter(_.annotations.exists(_.key.str == HyperfuncsAnnotations.surfaceHyperfunctionKey))
     val execPositions: Map[String, Set[Int]] = hyper.map(f => f.idndef.name -> f.formalArgs.zipWithIndex.collect {
-      case (a, i) if PExecIndexHelper.isExec(a.typ) => i
+      case (a, i) if PExecIndex.isExecType(a.typ) => i
     }.toSet).filter(_._2.nonEmpty).toMap
 
     val literals = StrategyBuilder.Slim[PNode]({
@@ -88,7 +88,6 @@ class HyperfuncsPlugin(@unused reporter: viper.silver.reporter.Reporter,
   }
 
   private var config: HyperfuncsConfig = HyperfuncsConfig()
-  private var execParams: Map[String, Set[Int]] = Map.empty
 
   /**
     * Checks the static rules, then prepares the program for the termination plugin and the product.
@@ -100,19 +99,17 @@ class HyperfuncsPlugin(@unused reporter: viper.silver.reporter.Reporter,
     val hyperNames = normalized.functions.filter(f => HyperfuncsAnnotations.isHyperfunction(f.info)).map(_.name).toSet
     new HyperfuncsChecks(normalized, hyperNames, reportError).check()
     if (errors.nonEmpty) input
-    else {
-      val (prepared, params) = HyperfuncsPreprocessing(normalized, hyperNames, config.executions)
-      execParams = params
-      prepared
-    }
+    else HyperfuncsPreprocessing(normalized, hyperNames, config.executions)
   }
 
   /** Builds the product. Runs after Viper's default plugins, in particular the termination plugin. */
   override def beforeVerify(input: Program): Program = {
-    val transformer = new ExtendedProduct
-    if (config.executions != transformer.executions)
+    val transformer = new ExtendedProduct(HyperfuncsPreprocessing.unmark(input), config)
+    if (config.executions != transformer.executions) {
       reportError(ConsistencyError(s"This product construction relates ${transformer.executions} executions, but " +
         s"${config.executions} were requested.", NoPosition))
+      return input
+    }
     transformer.Config.reportError = this.reportError
     // The SIF plugin assumes by default that execution 0 is active at the start of each method. That is sound only
     // if both executions are treated alike. `active(i)` and `rel(e, i)` single out one, so every activation is verified.
@@ -120,7 +117,7 @@ class HyperfuncsPlugin(@unused reporter: viper.silver.reporter.Reporter,
     transformer.Config.enableExperimentalFeatures = config.sifExperimental
     transformer.Config.enableGotoLowEventEncoding = config.sifGotoLowEvent
     transformer.Config.transformedProgramCallback = config.productCallback
-    transformer.transformProgram(HyperfuncsPreprocessing.unmark(input), execParams, config)
+    transformer.product()
   }
 }
 
@@ -133,14 +130,6 @@ object HyperfuncsPlugin {
 
   /** Parsers whose parser extension already contains this plugin's syntax. */
   private val registered: mutable.Set[FastParser] =
-    java.util.Collections.newSetFromMap(new java.util.WeakHashMap[FastParser, java.lang.Boolean]()).asInstanceOf[java.util.Set[FastParser]] match {
-      case s => scala.jdk.CollectionConverters.SetHasAsScala(s).asScala
-    }
-}
-
-private object PExecIndexHelper {
-  def isExec(t: PType): Boolean = t match {
-    case d: PDomainType => d.domain.name == HyperfuncsAst.ExecTypeName && d.typeArgs.isEmpty
-    case _ => false
-  }
+    scala.jdk.CollectionConverters.SetHasAsScala(
+      java.util.Collections.newSetFromMap(new java.util.WeakHashMap[FastParser, java.lang.Boolean]())).asScala
 }

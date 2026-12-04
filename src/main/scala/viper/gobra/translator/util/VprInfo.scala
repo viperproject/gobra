@@ -37,8 +37,7 @@ object VprInfo {
     }
   }
 
-  def isHyperFunc(info: vpr.Info): Boolean =
-    info.getAllInfos[vpr.AnnotationInfo].exists(_.values.contains(hyperFuncAnnotationKey))
+  def isHyperFunc(info: vpr.Info): Boolean = viper.hyperfuncs.HyperfuncsAnnotations.isHyperfunction(info)
 
   /**
     * Key of the annotation listing the positions (among the Viper function's parameters) of the execution parameters
@@ -48,8 +47,7 @@ object VprInfo {
   val hyperFuncExecParamsAnnotationKey: String = viper.hyperfuncs.HyperfuncsAnnotations.executionParametersKey
 
   /** The positions of the execution parameters of the hyperfunc with info `info`. */
-  def hyperFuncExecParams(info: vpr.Info): Set[Int] =
-    info.getAllInfos[vpr.AnnotationInfo].flatMap(_.values.getOrElse(hyperFuncExecParamsAnnotationKey, Seq.empty)).map(_.toInt).toSet
+  def hyperFuncExecParams(info: vpr.Info): Set[Int] = viper.hyperfuncs.HyperfuncsAnnotations.executionParameters(info)
 
   /** Attaches the annotation listing the execution parameters, if any, from the annotations of a hyperfunc member. */
   def attachHyperFuncExecParams(info: vpr.Info, annotations: Vector[BackendAnnotation]): vpr.Info =
@@ -59,17 +57,7 @@ object VprInfo {
     }
 
   /** Removes the annotations marking hyper functions and their execution parameters, which are only used internally by Gobra. */
-  def removeHyperFunc(info: vpr.Info): vpr.Info = info match {
-    case vpr.ConsInfo(head, tail) => (removeHyperFunc(head), removeHyperFunc(tail)) match {
-      case (vpr.NoInfo, t) => t
-      case (h, vpr.NoInfo) => h
-      case (h, t) => vpr.ConsInfo(h, t)
-    }
-    case a: vpr.AnnotationInfo if a.values.contains(hyperFuncAnnotationKey) || a.values.contains(hyperFuncExecParamsAnnotationKey) =>
-      val remaining = a.values - hyperFuncAnnotationKey - hyperFuncExecParamsAnnotationKey
-      if (remaining.isEmpty) vpr.NoInfo else vpr.AnnotationInfo(remaining)
-    case i => i
-  }
+  def removeHyperFunc(info: vpr.Info): vpr.Info = viper.hyperfuncs.HyperfuncsAnnotations.withoutHyperfunctionAnnotations(info)
 
   def maybeAttachReveal(info: vpr.Info, reveal: Boolean): vpr.Info = {
     if (reveal) {

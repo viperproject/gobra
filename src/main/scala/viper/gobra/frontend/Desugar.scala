@@ -3466,7 +3466,7 @@ object Desugar extends LazyLogging {
           val isOpaque = m.spec.isOpaque
 
           val mem = if (m.spec.isPure) {
-            in.PureMethod(recv, proxy, args, returns, pres, posts, terminationMeasures, annotations, None, isOpaque)(src)
+            in.PureMethod(recv, proxy, args, returns, pres, posts, terminationMeasures, annotations, None, isOpaque, isHyper = false)(src)
           } else {
             in.Method(recv, proxy, args, returns, pres, posts, terminationMeasures, annotations, None)(src)
           }
@@ -3967,7 +3967,7 @@ object Desugar extends LazyLogging {
       val spec: in.FunctionMember = if (decl.spec.isPure) {
         val funcInfo = pureFunctionMemberOrLitD(decl, fsrc, emptyCtx, info)
         in.PureFunction(proxy, funcInfo.args, funcInfo.results, funcInfo.pres, funcInfo.posts,
-          funcInfo.terminationMeasures, funcInfo.backendAnnotations, None, isOpaque = false)(fsrc)
+          funcInfo.terminationMeasures, funcInfo.backendAnnotations, None, isOpaque = false, isHyper = false)(fsrc)
       } else {
         val funcInfo = functionMemberOrLitD(decl, fsrc, emptyCtx)
         in.Function(proxy, funcInfo.args, funcInfo.results, funcInfo.pres, funcInfo.posts,

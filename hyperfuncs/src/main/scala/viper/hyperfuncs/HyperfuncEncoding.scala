@@ -8,9 +8,7 @@ package viper.hyperfuncs
 
 import viper.silver.ast._
 import viper.silver.plugin.sif.{SIFLowExp, SIFRelExp}
-import viper.silver.verifier.AbstractError
-import viper.silver.verifier.errors.Internal
-import viper.silver.verifier.reasons.{AssertionFalse, FeatureUnsupported}
+import viper.silver.verifier.reasons.AssertionFalse
 
 import scala.collection.mutable
 
@@ -29,7 +27,7 @@ import scala.collection.mutable
   * @param freshName   returns a name that is not used in the program
   */
 class HyperfuncEncoding(product: ProductConstruction, multiplicity: Multiplicity, execParams: Map[String, Set[Int]],
-                        config: HyperfuncsConfig, freshName: String => String, reportError: AbstractError => Unit) {
+                        config: HyperfuncsConfig, freshName: String => String) {
 
   private def hyperFuncNames: Set[String] = multiplicity.hyper
 
@@ -55,9 +53,6 @@ class HyperfuncEncoding(product: ProductConstruction, multiplicity: Multiplicity
     case _ => e
   }
 
-  private def requireActivation(n: Exp, act: Seq[Exp]): Unit =
-    if (act == null || act.contains(null))
-      reportError(Internal(n, FeatureUnsupported(n, "Relational expressions are not supported in this position.")))
 
   //////////////////////////////// `active`, `rel`, `low` ////////////////////////////////
 
@@ -71,14 +66,10 @@ class HyperfuncEncoding(product: ProductConstruction, multiplicity: Multiplicity
   }
 
   def translateActive(a: HFActiveExp, act: Seq[Exp]): Exp = {
-    requireActivation(a, act)
     activeOf(a.idx, act)
   }
 
   def translateRel(r: SIFRelExp, act: Seq[Exp]): Exp = {
-    requireActivation(r, act)
-    if (!config.enableRel)
-      reportError(Internal(r, FeatureUnsupported(r, "rel-expressions are an experimental feature and must be explicitly enabled.")))
     val i = r.i.i.toInt
     val value = product.inExecution(r.exp, i, act)
     if (isTrue(act(i))) value else Asserting(activeCondition(act(i), i, r), value)(r.pos, r.info, r.errT)
@@ -123,7 +114,6 @@ class HyperfuncEncoding(product: ProductConstruction, multiplicity: Multiplicity
   }
 
   def translateCall(f: FuncApp, act: Seq[Exp]): Exp = {
-    requireActivation(f, act)
     val execs = execParams.getOrElse(f.funcname, Set.empty)
     val indexed = f.args.zipWithIndex
     // arguments for execution parameters have one value for all executions
@@ -204,7 +194,11 @@ class HyperfuncEncoding(product: ProductConstruction, multiplicity: Multiplicity
       val newCond =
         if (multiplicity.isRelational(cond)) hyperAssertion(cond, act, oneValue) else product.inExecution(cond, 0, act)
       CondExp(newCond, hyperValue(t, act, oneValue), hyperValue(f, act, oneValue))(c.pos, c.info, c.errT)
-    case e => product.inExecution(e, 0, act)
+    case e =>
+      // the static checks reject other bodies
+      if (!multiplicity.hasOneValue(e, oneValue))
+        throw new IllegalStateException(s"The body of a hyperfunction has a value per execution: $e")
+      product.inExecution(e, 0, act)
   }
 
   /** Unfolds the predicate instance in each active execution around `body`. */

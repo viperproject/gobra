@@ -16,7 +16,6 @@ import viper.silver.ast.{Info, Infoed, NoInfo, Node, Positioned, Program}
   * defaults.
   *
   * @param executions          the number k of executions, numbered `0 … k-1`. [[ExtendedProduct]] supports only 2.
-  * @param enableRel           whether `rel` may be used.
   * @param sifExperimental     the SIF plugin's `enableExperimentalFeatures`.
   * @param sifGotoLowEvent     the SIF plugin's `enableGotoLowEventEncoding`.
   * @param productCallback     receives the product program, e.g., to print it.
@@ -25,7 +24,6 @@ import viper.silver.ast.{Info, Infoed, NoInfo, Node, Positioned, Program}
   *                            hold" at the `rel`.
   */
 case class HyperfuncsConfig(executions: Int = 2,
-                            enableRel: Boolean = true,
                             sifExperimental: Boolean = false,
                             sifGotoLowEvent: Boolean = false,
                             productCallback: Option[Program => Unit] = None,

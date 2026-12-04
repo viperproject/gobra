@@ -37,17 +37,14 @@ trait SIFLowGuardTransformer extends ProductConstruction {
     require(executions >= 2, s"Expected at least two executions, but got $executions")
 
     val hyperFuncs = hyperFunctions(p)
-    hyperFuncExecParams = p.functions.collect {
-      case f if hyperFuncs(f.name) => f.name -> VprInfo.hyperFuncExecParams(f.info)
-    }.toMap
     val relPreds = relationalPredicates(p, hyperFuncs)
     val noDups = noDuplicates(p)
     val ctx = newContext(relPreds, noDups, onlyMajor, noMinor, hyperFuncs, Set.empty, executions)
     val hyperFuncNames = p.functions.map(_.name).filter(hyperFuncs).toSet
-    // every execution is always active, so the encoding creates no names and reports no errors
-    encoding = new HyperfuncEncoding(this, new Multiplicity(p, hyperFuncNames), hyperFuncExecParams, HyperfuncsConfig(),
-      name => Violation.violation(s"The lockstep product does not create names ($name)"),
-      error => Violation.violation(error.readableMessage))
+    // every execution is always active, so the encoding creates no names
+    encoding = new HyperfuncEncoding(this, new Multiplicity(p, hyperFuncNames),
+      viper.hyperfuncs.HyperfuncsAnnotations.executionParameters(p), HyperfuncsConfig(),
+      name => Violation.violation(s"The lockstep product does not create names ($name)"))
 
     val splits = caseSplitPremises(p, ctx)
     val unary = unaryMethods(p, ctx) -- splits.keySet
@@ -425,13 +422,6 @@ trait SIFLowGuardTransformer extends ProductConstruction {
   }
 
   /**
-    * The positions of the execution parameters (Gobra's parameters of type `exec`) of each hyper function, see
-    * [[VprInfo.hyperFuncExecParams]]. An execution parameter has a single value for all executions, so it is passed
-    * once instead of once per execution. Set by [[program]].
-    */
-  var hyperFuncExecParams: Map[String, Set[Int]] = Map.empty
-
-  /**
     * A hyper function abstracts over all executions. It is encoded as a single function that takes its execution
     * parameters once and its other arguments once per execution, and whose contract and body are relational. Its
     * result is a single value for all executions.
@@ -763,7 +753,7 @@ trait SIFLowGuardTransformer extends ProductConstruction {
     fn.pres.exists(!_.isPure) || fn.body.exists(_.exists { case _: FieldAccess | _: Unfolding => true; case _ => false })
 
   /** Whether the body and contract of `fn` relate only the executions 0 … m-1. */
-  def relatesOnlyFirst(fn: Function, m: Int, functions: Map[String, Function], hyperFuncs: String => Boolean): Boolean =
+  def functionRelatesOnlyFirst(fn: Function, m: Int, functions: Map[String, Function], hyperFuncs: String => Boolean): Boolean =
     !isHeapDependent(fn) && fn.body.nonEmpty && (fn.body.toSeq ++ fn.pres ++ fn.posts).forall(relatesOnlyFirst(_, m, functions, hyperFuncs, Set(fn.name)))
 
   /** The execution parameters of a hyper function: its parameters of type `exec` in Gobra. */

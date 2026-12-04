@@ -34,6 +34,15 @@ object HyperfuncsAnnotations {
   def executionParameters(info: Info): Set[Int] =
     annotations(info).flatMap(_.values.getOrElse(executionParametersKey, Seq.empty)).map(_.toInt).toSet
 
+  /** For each hyperfunction of `p`, the positions of its execution parameters. */
+  def executionParameters(p: Program): Map[String, Set[Int]] =
+    p.functions.filter(f => isHyperfunction(f.info)).map(f => f.name -> executionParameters(f.info)).toMap
+
+  /** `info` with the annotation listing the execution parameters `positions`. */
+  def withExecutionParameters(info: Info, positions: Set[Int]): Info =
+    if (positions.isEmpty) info
+    else MakeInfoPair(AnnotationInfo(Map(executionParametersKey -> positions.toSeq.sorted.map(_.toString))), info)
+
   def isActiveExecution(info: Info): Boolean = hasKey(info, activeExecutionKey)
 
   /** Removes the annotations of this convention. They mean nothing in the product. */

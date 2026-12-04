@@ -135,6 +135,7 @@ class HyperfuncsChecks(p: Program, hyper: Set[String], report: AbstractError => 
             case _ =>
           }
         }
+      case q: ForPerm => q.variables.foreach(v => checkNoExecType(v.typ, s"the variable ${v.name} of forperm", v.pos))
       case q: QuantifiedExp =>
         q.variables.filterNot(v => isExecType(v.typ)).foreach(v => checkNoExecType(v.typ, s"the variable ${v.name}", v.pos))
         q match {

@@ -20,8 +20,8 @@ genParser := {
   }
 }
 
-// Hyperfunctions for Viper: a plugin on top of Viper's information-flow (SIF) plugin, which implements both of
-// Gobra's hyper modes (see hyperfuncs/README.md). It depends only on Viper, not on Gobra.
+// Hyperfunctions for Viper: a plugin on top of Viper's information-flow (SIF) plugin (see hyperfuncs/README.md).
+// It depends on Viper (ViperServer, Silicon and silver), not on Gobra.
 lazy val hyperfuncs = (project in file("hyperfuncs"))
   .dependsOn(server % "compile->compile;test->test")
   .settings(

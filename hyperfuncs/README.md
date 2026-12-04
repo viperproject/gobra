@@ -117,3 +117,4 @@ Tests are in [src/test/resources/hyperfuncs](src/test/resources/hyperfuncs). Exp
 | `extended01.vpr` | hyperfunctions with secret control flow |
 | `features01.vpr` | execution quantifiers and parameters, activity preconditions, `let`, relational predicates, loops, `lowEvent`, relational `if` conditions, termination |
 | `restrictions01-04.vpr` | the static rules and type errors |
+| `termination01.vpr` | termination proofs with relational preconditions in negative positions |

@@ -9,7 +9,9 @@ package viper.hyperfuncs
 import viper.silver.ast._
 import viper.silver.ast.pretty.FastPrettyPrinter.{ContOps, parens, show, text}
 import viper.silver.ast.pretty.PrettyPrintPrimitives
-import viper.silver.verifier.{ConsistencyError, Failure, VerificationResult}
+import viper.silver.verifier.{Failure, VerificationResult}
+import viper.silver.verifier.errors.Internal
+import viper.silver.verifier.reasons.FeatureUnsupported
 
 /** AST nodes of the plugin. `low`, `lowEvent` and `rel` with a literal reuse the SIF plugin's nodes. */
 object HyperfuncsAst {
@@ -22,8 +24,9 @@ object HyperfuncsAst {
     case _ => false
   }
 
-  def unsupported(what: String, pos: Position): VerificationResult =
-    Failure(Seq(ConsistencyError(s"$what must be translated by the hyperfunctions plugin before verification.", pos)))
+  /** These nodes are translated before verification; reaching it is a bug in the plugin. */
+  def unsupported(n: Exp, what: String): VerificationResult =
+    Failure(Seq(Internal(n, FeatureUnsupported(n, s"$what reached verification; the hyperfunctions plugin did not translate it."))))
 }
 
 /** `active(i)`: execution `i` is active at the current program point. `idx` is an integer literal or has type Exec. */
@@ -32,7 +35,7 @@ case class HFActiveExp(idx: Exp)(val pos: Position = NoPosition, val info: Info 
   override def extensionSubnodes: Seq[Node] = Seq(idx)
   override def typ: Type = Bool
   override def extensionIsPure: Boolean = true
-  override def verifyExtExp(): VerificationResult = HyperfuncsAst.unsupported("active", pos)
+  override def verifyExtExp(): VerificationResult = HyperfuncsAst.unsupported(this, "active")
   override def prettyPrint: PrettyPrintPrimitives#Cont = text("active") <> parens(show(idx))
 }
 
@@ -42,7 +45,7 @@ case class HFRelExp(exp: Exp, idx: Exp)(val pos: Position = NoPosition, val info
   override def extensionSubnodes: Seq[Node] = Seq(exp, idx)
   override def typ: Type = exp.typ
   override def extensionIsPure: Boolean = exp.isPure
-  override def verifyExtExp(): VerificationResult = HyperfuncsAst.unsupported("rel", pos)
+  override def verifyExtExp(): VerificationResult = HyperfuncsAst.unsupported(this, "rel")
   override def prettyPrint: PrettyPrintPrimitives#Cont = text("rel") <> parens(show(exp) <> text(",") <+> show(idx))
 }
 
@@ -52,16 +55,19 @@ case class HFExecLit(n: BigInt)(val pos: Position = NoPosition, val info: Info =
   override def extensionSubnodes: Seq[Node] = Seq.empty
   override def typ: Type = HyperfuncsAst.ExecType
   override def extensionIsPure: Boolean = true
-  override def verifyExtExp(): VerificationResult = HyperfuncsAst.unsupported("An execution identifier", pos)
+  override def verifyExtExp(): VerificationResult = HyperfuncsAst.unsupported(this, "An execution identifier")
   override def prettyPrint: PrettyPrintPrimitives#Cont = text(n.toString)
 }
 
-/** Used by [[ExtendedProduct]]: stands for an expression that is already translated. */
+/**
+  * Used by [[ExtendedProduct]]: stands for an expression that is already translated. The SIF plugin's translation
+  * would otherwise translate it again, e.g., rename execution 1's fields a second time.
+  */
 case class HFHole(id: Int, holeTyp: Type)(val pos: Position = NoPosition, val info: Info = NoInfo, val errT: ErrorTrafo = NoTrafos)
   extends ExtensionExp {
   override def extensionSubnodes: Seq[Node] = Seq.empty
   override def typ: Type = holeTyp
   override def extensionIsPure: Boolean = true
-  override def verifyExtExp(): VerificationResult = HyperfuncsAst.unsupported("A hole", pos)
+  override def verifyExtExp(): VerificationResult = HyperfuncsAst.unsupported(this, "A hole")
   override def prettyPrint: PrettyPrintPrimitives#Cont = text(s"hole$id")
 }

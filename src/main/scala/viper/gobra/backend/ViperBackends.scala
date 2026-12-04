@@ -48,7 +48,6 @@ object ViperBackend {
     if (config.hyperModeOrDefault != Hyper.EnabledExtended) program
     else HyperfuncsConfig.attachTo(program, HyperfuncsConfig(
       executions = config.hyperExecutionsOrDefault,
-      enableRel = config.enableExperimentalHyperFeatures,
       sifExperimental = config.enableExperimentalHyperFeatures,
       // since Gobra adds gotos to handle return statements, which might jump out of a loop, we cannot use the default
       // encoding of gotos in the SIFExtendedTransformer:

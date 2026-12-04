@@ -41,7 +41,7 @@ object HyperfuncsPreprocessing {
 
   private def unroll(q: QuantifiedExp, k: Int): Exp = {
     val (execVars, others) = q.variables.partition(v => isExecType(v.typ))
-    val assignments: Seq[Map[LocalVar, Exp]] = execVars.foldLeft(Seq(Map.empty[LocalVar, Exp])) { (acc, v) =>
+    val assignments: Seq[Map[Node, Node]] = execVars.foldLeft(Seq(Map.empty[Node, Node])) { (acc, v) =>
       for (m <- acc; i <- 0 until k) yield m + (v.localVar -> HFExecLit(i)(q.pos))
     }
     // comparisons of execution literals are decided, such that instances like `0 != 0 && ...` disappear
@@ -50,17 +50,17 @@ object HyperfuncsPreprocessing {
       case c@NeCmp(HFExecLit(a), HFExecLit(b)) => BoolLit(a != b)(c.pos, c.info, c.errT)
     })
     val instances = assignments.map { m =>
-      val body = decide(q.exp.replace(m.asInstanceOf[Map[Node, Node]]))
+      val body = decide(q.exp.replace(m))
       if (others.isEmpty) body
       else q match {
         case f: Forall =>
-          val ts = f.triggers.map(t => t.replace(m.asInstanceOf[Map[Node, Node]]))
+          val ts = f.triggers.map(t => t.replace(m))
           val res = Forall(others, ts, body)(f.pos, f.info, f.errT)
           if (ts.isEmpty) res.autoTrigger else res
         case e: Exists =>
-          val ts = e.triggers.map(t => t.replace(m.asInstanceOf[Map[Node, Node]]))
+          val ts = e.triggers.map(t => t.replace(m))
           Exists(others, ts, body)(e.pos, e.info, e.errT)
-        case other => other
+        case other => throw new IllegalArgumentException(s"Unexpected quantifier over executions: $other")
       }
     }
     q match {
@@ -96,13 +96,11 @@ object HyperfuncsPreprocessing {
     case a@HFActiveExp(idx) => HFActiveExp(lowerExecutions(idx, k))(a.pos, a.info, a.errT)
   })
 
-  /** Applies steps 0-3. Also returns the positions of each hyperfunction's execution parameters. */
-  def apply(p: Program, hyper: Set[String], k: Int): (Program, Map[String, Set[Int]]) = {
-    // parameters of type Exec (Viper's surface syntax) and the positions listed in the annotation (front ends)
-    val execParams: Map[String, Set[Int]] = p.functions.filter(f => hyper(f.name)).map(f =>
-      f.name -> (f.formalArgs.zipWithIndex.collect { case (a, i) if isExecType(a.typ) => i }.toSet ++
-        HyperfuncsAnnotations.executionParameters(f.info))).toMap
-
+  /**
+    * Applies steps 0-3. Parameters of type Exec become integers, listed in the annotation of execution parameters
+    * ([[HyperfuncsAnnotations]]), as front ends list them.
+    */
+  def apply(p: Program, hyper: Set[String], k: Int): Program = {
     val multiplicity = new Multiplicity(p, hyper)
     val unrolled = unrollExecutionQuantifiers(inlineRelationalLets(p, multiplicity.isRelationalNode), k)
 
@@ -114,8 +112,10 @@ object HyperfuncsPreprocessing {
           val v = LocalVar(a.name, Int)(a.pos)
           And(LeCmp(IntLit(0)(a.pos), v)(a.pos), LtCmp(v, IntLit(k)(a.pos))(a.pos))(a.pos)
         }
+        val execs = f.formalArgs.zipWithIndex.collect { case (a, i) if isExecType(a.typ) => i }.toSet
         val lowered = lowerExecutions(f, k)
-        lowered.copy(pres = ranges ++ lowered.pres)(lowered.pos, lowered.info, lowered.errT)
+        lowered.copy(pres = ranges ++ lowered.pres)(lowered.pos,
+          HyperfuncsAnnotations.withExecutionParameters(lowered.info, execs), lowered.errT)
       }
     }
     val lowered = unrolled.copy(
@@ -123,10 +123,15 @@ object HyperfuncsPreprocessing {
       functions = functions,
       predicates = unrolled.predicates.map(lowerExecutions(_, k)),
       methods = unrolled.methods.map(lowerExecutions(_, k)))(p.pos, p.info, p.errT)
-    (mark(lowered, hyper), execParams)
+    mark(lowered, hyper)
   }
 
-  /** Step 3: markers for `low`, `rel` and `active` in hyperfunctions. */
+  /**
+    * Step 3: markers for `low`, `rel` and `active` in hyperfunctions.
+    *  - Viper's termination plugin runs between this plugin's two hooks and generates the termination proofs from
+    *    the hyperfunctions' bodies.
+    *  - It does not support `low`, `rel` and `active`, so it sees calls of abstract functions instead.
+    */
   def mark(p: Program, hyper: Set[String]): Program = {
     val used = mutable.Set.empty[String] ++ p.collect { case d: Declaration => d.name }
     def fresh(base: String): String = {

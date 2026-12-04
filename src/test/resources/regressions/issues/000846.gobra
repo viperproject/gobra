@@ -1,0 +1,15 @@
+// Any copyright is dedicated to the Public Domain.
+// http://creativecommons.org/publicdomain/zero/1.0/
+
+package issue000846
+
+// ##(--hyperMode)
+
+// `low` is a relational assertion, not a value: it cannot be returned by an ordinary ghost function.
+ghost
+ensures res
+decreases
+func test(x int) (res bool) {
+	//:: ExpectedOutput(type_error)
+	return low(x)
+}

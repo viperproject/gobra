@@ -135,11 +135,11 @@ trait GhostExprTyping extends BaseTyping { this: TypeInfoImpl =>
     case n@PLow(e) => isExpr(e).out ++ relationalPositionMessages(n)
     case n: PLowContext => relationalPositionMessages(n)
     case n@PRel(e, lit) =>
-      val k = 2
+      val k = config.hyperExecutionsOrDefault
       isExpr(e).out ++
       error(n, s"rel expressions are currently only supported if hyperMode '${Hyper.Enabled.name}' is used, or if hyperMode '${Hyper.EnabledExtended.name}' and the '${Config.enableExperimentalHyperFeaturesOptionName}' flag are used.",
         config.hyperModeOrDefault == Hyper.EnabledExtended && !config.enableExperimentalHyperFeatures) ++
-      error(n, s"executions are numbered from 0 to ${k - 1}, but ${lit.lit} was provided. ", lit.lit < 0 || k <= lit.lit) ++
+      error(n, s"executions are numbered from 0 to ${k - 1} (see option --hyperExecutions), but ${lit.lit} was provided. ", lit.lit < 0 || k <= lit.lit) ++
       relationalPositionMessages(n)
 
     case n: PGhostEquals =>
@@ -268,7 +268,9 @@ trait GhostExprTyping extends BaseTyping { this: TypeInfoImpl =>
     * them by `true` (see issue #846).
     */
   private[typing] def relationalPositionMessages(n: PNode): Messages =
-    relationalPositionError(n).map(msg => error(n, msg)).getOrElse(noMessages)
+    relationalPositionError(n).map(msg => error(n, msg)).getOrElse(noMessages) ++
+    error(n, s"relating more than two executions is only supported in hyperMode '${Hyper.Enabled.name}'",
+      config.hyperModeOrDefault == Hyper.EnabledExtended && config.hyperExecutionsOrDefault != 2)
 
   private def relationalPositionError(n: PNode): Option[String] = {
     val valuePositionMsg = "relational expressions (low, lowContext, rel) are only supported " +

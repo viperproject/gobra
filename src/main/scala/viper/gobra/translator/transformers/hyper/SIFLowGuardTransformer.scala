@@ -23,17 +23,20 @@ import scala.annotation.{tailrec, unused}
 trait SIFLowGuardTransformer {
 
   /**
-    * Constructs the product program of two copies of `p`. Relational assertions relate both copies; `rel(e, i)`
-    * refers to the copy `i` (0-based at the Viper level).
+    * Constructs the product program of `executions` copies of `p` (2 by default). Relational assertions relate all
+    * copies; `rel(e, i)` refers to the copy `i` (0-based at the Viper level).
     */
   def program(
                  p: Program,
                  onlyMajor: String => Boolean,
                  noMinor: Boolean,
+                 executions: Int = 2,
                ): Program = {
+    require(executions >= 2, s"Expected at least two executions, but got $executions")
+
     val relPreds = relationalPredicates(p)
     val noDups = noDuplicates(p)
-    val ctx = newContext(relPreds, noDups, onlyMajor, noMinor, Set.empty)
+    val ctx = newContext(relPreds, noDups, onlyMajor, noMinor, Set.empty, executions)
 
 
     val members =
@@ -643,6 +646,7 @@ trait SIFLowGuardTransformer {
                   _onlyMajor: String => Boolean,
                   _noMinor: Boolean,
                   _rigidVars: Set[String],
+                  _executions: Int,
                 ): Context = {
 
     trait ContextImpl extends Context {
@@ -653,10 +657,10 @@ trait SIFLowGuardTransformer {
       override def hasNoDuplicates(n: String): Boolean = _noDups(n)
       override def isRigidVariable(n: String): Boolean = _rigidVars.contains(n)
       override def withRigidVariables(ns: Seq[String]): Context =
-        newContext(_relPreds, _noDups, _onlyMajor, _noMinor, _rigidVars ++ ns)
+        newContext(_relPreds, _noDups, _onlyMajor, _noMinor, _rigidVars ++ ns, _executions)
 
       override lazy val runs: Seq[RunContext] =
-        (0 until 2).map(new RunContextImpl(_))
+        (0 until _executions).map(new RunContextImpl(_))
     }
 
     /** The context of the execution with index `i`. Execution 0 is the major execution, all others are minor. */
@@ -760,13 +764,13 @@ class SIFLowGuardTransformerImpl(config: Config) extends SIFLowGuardTransformer 
   override def transform(task: BackendVerifier.Task): Either[Seq[AbstractError], BackendVerifier.Task] = {
     config.hyperModeOrDefault match {
       case Hyper.Enabled =>
-        Right(BackendVerifier.Task(program(task.program, onlyMajor(task.program), noMinor = false), task.backtrack))
+        Right(BackendVerifier.Task(program(task.program, onlyMajor(task.program), noMinor = false, config.hyperExecutionsOrDefault), task.backtrack))
 
       case Hyper.Disabled =>
         removeLow(task.program).map(BackendVerifier.Task(_, task.backtrack))
 
       case Hyper.NoMajor =>
-        Right(BackendVerifier.Task(program(task.program, onlyMajor(task.program), noMinor = true), task.backtrack))
+        Right(BackendVerifier.Task(program(task.program, onlyMajor(task.program), noMinor = true, config.hyperExecutionsOrDefault), task.backtrack))
 
       case Hyper.EnabledExtended => Violation.violation(s"SIFLowGuardTransformer does not support hyper mode 'extended'")
     }

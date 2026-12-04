@@ -5,10 +5,18 @@ package kexecpairs02
 
 // ##(--hyperMode on --hyperExecutions 3 --experimentalHyperfuncs)
 
-// A sink that requires a low argument (see also ../kexec-pairs-low01.gobra).
+// Relational preconditions are obligations of the caller also when a callee's contract is used pairwise in a
+// k-product: a sink that requires a low argument must not accept a secret.
 
 requires low(v)
 func Sink(v int)
+
+requires low(pub)
+func Leak(pub int, sec int) {
+	Sink(pub)
+	//:: ExpectedOutput(precondition_error:assertion_error)
+	Sink(sec)
+}
 
 // A hyperfunc that reads the heap evaluates its i-th arguments in the heap of execution i. It is therefore not
 // used pairwise, and its callers are verified on the k-tuple.

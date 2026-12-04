@@ -1,0 +1,24 @@
+// Any copyright is dedicated to the Public Domain.
+// http://creativecommons.org/publicdomain/zero/1.0/
+
+package issue000962
+
+// ##(--hyperMode on --experimentalHyperfuncs)
+
+// The result of a non-boolean hyperfunc has one value for all executions, so the value of a field, which may differ
+// between executions, is rejected instead of crashing Gobra.
+
+type UDPAddr struct { Port int }
+
+decreases
+hyperfunc (a UDPAddr) GetPortHyper1() int {
+	//:: ExpectedOutput(type_error)
+	return a.Port
+}
+
+requires acc(a)
+decreases
+hyperfunc (a *UDPAddr) GetPortHyper2() int {
+	//:: ExpectedOutput(type_error)
+	return a.Port
+}

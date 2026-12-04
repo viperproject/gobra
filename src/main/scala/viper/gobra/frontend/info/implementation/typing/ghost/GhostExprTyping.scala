@@ -8,7 +8,7 @@ package viper.gobra.frontend.info.implementation.typing.ghost
 
 import org.bitbucket.inkytonik.kiama.util.Messaging.{Messages, error, noMessages}
 import viper.gobra.ast.frontend._
-import viper.gobra.frontend.info.base.SymbolTable.{AdtMember, BoundVariable, BuiltInFPredicate, BuiltInFunction, BuiltInMPredicate, BuiltInMethod, Closure, Constant, DomainFunction, Embbed, Field, Function, Label, Method, Predicate, Variable, WandLhsLabel}
+import viper.gobra.frontend.info.base.SymbolTable.{AdtMember, BoundVariable, BuiltInFPredicate, BuiltInFunction, BuiltInMPredicate, BuiltInMethod, Closure, Constant, DomainFunction, Embbed, Field, Function, InParameter, Label, Method, Predicate, Variable, WandLhsLabel}
 import viper.gobra.frontend.info.base.Type.{ArrayT, AssertionT, BooleanT, GhostCollectionType, GhostUnorderedCollectionType, IntT, MultisetT, OptionT, PermissionT, SequenceT, SetT, Single, SortT, Type}
 import viper.gobra.ast.frontend.{AstPattern => ap}
 import viper.gobra.frontend.{Config, Hyper}
@@ -58,8 +58,8 @@ trait GhostExprTyping extends BaseTyping { this: TypeInfoImpl =>
       // check that the quantifier `body` is either Boolean or an assertion
       assignableToSpec(body) ++
       // check that the user provided triggers when running with --requireTriggers
-      error(n, "found a quantifier without triggers.", config.requireTriggers && triggers.isEmpty) ++
-      relationalQuantifierMessages(body)
+      error(n, "found a quantifier without triggers.", config.requireTriggers && triggers.isEmpty && !isExecQuantifier(vars)) ++
+      relationalQuantifierMessages(vars, body)
 
     case n@PExists(vars, triggers, body) =>
       val mayInit = isEnclosingMayInit(n)
@@ -68,8 +68,8 @@ trait GhostExprTyping extends BaseTyping { this: TypeInfoImpl =>
       // check that the quantifier `body` is Boolean
       assignableToSpec(body) ++ assignableTo.errors(exprType(body), BooleanT, mayInit)(expr) ++
       // check that the user provided triggers when running with --requireTriggers
-      error(n, "found a quantifier without triggers.", config.requireTriggers && triggers.isEmpty) ++
-      relationalQuantifierMessages(body)
+      error(n, "found a quantifier without triggers.", config.requireTriggers && triggers.isEmpty && !isExecQuantifier(vars)) ++
+      relationalQuantifierMessages(vars, body)
 
     case n: PImplication =>
       val mayInit = isEnclosingMayInit(n)
@@ -134,13 +134,21 @@ trait GhostExprTyping extends BaseTyping { this: TypeInfoImpl =>
 
     case n@PLow(e) => isExpr(e).out ++ relationalPositionMessages(n)
     case n: PLowContext => relationalPositionMessages(n)
-    case n@PRel(e, lit) =>
-      val k = 2
+    case n@PRel(e, index) =>
+      val k = config.hyperExecutionsOrDefault
+      val indexMessages = index match {
+        case lit: PIntLit => error(n, s"executions are numbered from 0 to ${k - 1}, but ${lit.lit} was provided. ",
+          lit.lit < 0 || k <= lit.lit)
+        // e.g., `-1`
+        case _ if intConstantEval(index).exists(i => i < 0 || k <= i) =>
+          error(index, s"executions are numbered from 0 to ${k - 1}, but ${intConstantEval(index).get} was provided. ")
+        case _ => isExpr(index).out ++ error(index, s"expected an execution, i.e., an integer literal or an expression of type 'exec', but got $index",
+          exprType(index) != ExecT)
+      }
       isExpr(e).out ++
       error(n, s"rel expressions are currently only supported if hyperMode '${Hyper.Enabled.name}' is used, or if hyperMode '${Hyper.EnabledExtended.name}' and the '${Config.enableExperimentalHyperFeaturesOptionName}' flag are used.",
         config.hyperModeOrDefault == Hyper.EnabledExtended && !config.enableExperimentalHyperFeatures) ++
-      error(n, s"executions are numbered from 0 to ${k - 1}, but ${lit.lit} was provided. ", lit.lit < 0 || k <= lit.lit) ++
-      relationalPositionMessages(n)
+      indexMessages ++ relationalPositionMessages(n)
 
     case n: PGhostEquals =>
       val lType = typ(n.left)
@@ -261,32 +269,45 @@ trait GhostExprTyping extends BaseTyping { this: TypeInfoImpl =>
     }
   }
 
+  /** Returns whether `n` is a call to a hyper function or a hyper method, i.e., to a hyperfunc. */
+  private[typing] def isHyperCall(n: PInvoke): Boolean = resolve(n) match {
+    case Some(ap.FunctionCall(callee, _)) => callee.symb match {
+      case f: Function => f.isHyper
+      case m: Method => m.isHyper
+      // `active(i)` refers to the tuple of executions, like a call to a hyperfunc
+      case f: BuiltInFunction => f.tag == viper.gobra.frontend.info.base.BuiltInMemberTag.ActiveFunctionTag
+      case _ => false
+    }
+    case _ => false
+  }
+
   /**
-    * Relational constructs (`low`, `lowContext`, `rel`) denote a single value for all executions under
-    * consideration. Thus, they may only occur in positions where such a value is meaningful: contracts and assertions
-    * of non-pure members, loop invariants, predicate bodies, and conditions of ghost if-statements. Elsewhere, the SIF encodings used to silently replace
+    * Relational constructs (`low`, `lowContext`, `rel`, and calls to hyperfuncs) denote a single value for all
+    * executions under consideration. Thus, they may only occur in positions where such a value is meaningful:
+    * bodies and contracts of hyperfuncs, contracts and assertions of non-pure members, loop invariants,
+    * predicate bodies, and conditions of ghost if-statements. Elsewhere, the SIF encodings used to silently replace
     * them by `true` (see issue #846).
     */
   private[typing] def relationalPositionMessages(n: PNode): Messages =
     relationalPositionError(n).map(msg => error(n, msg)).getOrElse(noMessages)
 
   private def relationalPositionError(n: PNode): Option[String] = {
-    val valuePositionMsg = "relational expressions (low, lowContext, rel) are only supported " +
+    val valuePositionMsg = "relational expressions (low, lowContext, rel, calls to hyperfuncs) are only supported " +
       "in assertions and in conditions of ghost if-statements, but not as values of (ghost) variables or of " +
-      "conditions of non-ghost statements"
-    val nonHyperPureMsg = "relational expressions (low, lowContext, rel) cannot occur in " +
-      "the body of a pure function or method"
-    val nonHyperPureContractMsg = "relational expressions (low, lowContext, rel) are not " +
+      "conditions of non-ghost statements; consider using a hyperfunc"
+    val nonHyperPureMsg = "relational expressions (low, lowContext, rel, calls to hyperfuncs) cannot occur in " +
+      "the body of a pure function or method; consider declaring it as a hyperfunc"
+    val nonHyperPureContractMsg = "relational expressions (low, lowContext, rel, calls to hyperfuncs) are not " +
       "yet supported in the contracts of pure functions and methods"
-    def isNonHyperPure(spec: PFunctionSpec): Boolean = spec.isPure
+    def isNonHyperPure(spec: PFunctionSpec): Boolean = spec.isPure && !spec.isHyper
 
     @scala.annotation.tailrec
     def go(child: PNode): Option[String] = tree.parent(child).headOption match {
       case None => None
       case Some(p) => p match {
         case _: PLow | _: PRel => Some("relational expressions cannot be nested inside 'low' or 'rel'")
-        case inv: PInvoke if inv.args.contains(child) =>
-          Some("relational expressions cannot be passed as arguments to functions, methods, or predicates")
+        case inv: PInvoke if inv.args.contains(child) && !isHyperCall(inv) =>
+          Some("relational expressions cannot be passed as arguments to functions, methods, or predicates other than hyperfuncs")
         case spec: PFunctionSpec => tree.parent(spec).headOption match {
           case Some(d: PFunctionDecl) if isNonHyperPure(d.spec) => Some(nonHyperPureContractMsg)
           case Some(d: PMethodDecl) if isNonHyperPure(d.spec) => Some(nonHyperPureContractMsg)
@@ -294,8 +315,8 @@ trait GhostExprTyping extends BaseTyping { this: TypeInfoImpl =>
           case _ => None
         }
         case _: PReturn => tryEnclosingFunctionOrMethod(p) match {
-          case Some(d: PFunctionDecl) if d.spec.isPure => Some(nonHyperPureMsg)
-          case Some(d: PMethodDecl) if d.spec.isPure => Some(nonHyperPureMsg)
+          case Some(d: PFunctionDecl) if d.spec.isPure => if (d.spec.isHyper) None else Some(nonHyperPureMsg)
+          case Some(d: PMethodDecl) if d.spec.isPure => if (d.spec.isHyper) None else Some(nonHyperPureMsg)
           case _ => Some(valuePositionMsg)
         }
         case _: PLoopSpec => None
@@ -312,21 +333,23 @@ trait GhostExprTyping extends BaseTyping { this: TypeInfoImpl =>
   }
 
   /**
-    * A quantifier whose body contains a relational construct (`low`, `lowContext`, `rel`) binds variables that have
-    * one value for all executions. Its body must not depend on a particular execution except through these
-    * constructs, whose arguments are evaluated per execution. Otherwise, the quantifier would be ambiguous: in
-    * `forall i int :: 0 <= i && i < len(s) ==> low(s[i])`, the executions may disagree on `len(s)`. Such a body must
-    * name the execution, e.g., `i < rel(len(s), 0)`. Quantifiers without relational constructs are evaluated in each
-    * execution and are not restricted.
+    * A quantifier whose body contains a relational construct (`low`, `lowContext`, `rel`, or a call to a hyperfunc)
+    * binds variables that have one value for all executions. Its body must not depend on a particular execution
+    * except through these constructs, whose arguments are evaluated per execution. Otherwise, the quantifier would be
+    * ambiguous: in `forall i int :: 0 <= i && i < len(s) ==> low(s[i])`, the executions may disagree on `len(s)`.
+    * Such a body must name the execution, e.g., `i < rel(len(s), 0)`. Quantifiers without relational constructs are
+    * evaluated in each execution and are not restricted, nor are quantifiers over executions only
+    * (`forall i exec :: e`), which are unrolled. The Viper plugin of hyperfuncs checks the same rule.
     */
-  private[typing] def relationalQuantifierMessages(body: PExpression): Messages =
-    if (!containsRelational(body)) noMessages
+  private[typing] def relationalQuantifierMessages(vars: Vector[PBoundVariable], body: PExpression): Messages =
+    if (isExecQuantifier(vars) || !containsRelational(body)) noMessages
     else perExecutionParts(body).flatMap(e => error(e, s"in a quantifier over a relational assertion, every " +
-      s"expression outside of low and rel must have one value for all executions, but $e may " +
+      s"expression outside of low, rel, and calls to hyperfuncs must have one value for all executions, but $e may " +
       "differ between executions; use rel(e, i) to refer to its value in execution i"))
 
   private def containsRelational(n: PNode): Boolean = (n +: allChildren(n)).exists {
     case _: PLow | _: PLowContext | _: PRel => true
+    case inv: PInvoke => isHyperCall(inv)
     case _ => false
   }
 
@@ -337,9 +360,10 @@ trait GhostExprTyping extends BaseTyping { this: TypeInfoImpl =>
   }
 
   /**
-    * The maximal subexpressions of `e` that may have a different value in each execution:
-    *  - `low`, `lowContext` and `rel` have one value;
-    *  - variables have a value per execution, except bound variables and constants;
+    * The maximal subexpressions of `e` that may have a different value in each execution. One rule, also checked by
+    * the hyperfuncs plugin (`Multiplicity`):
+    *  - `low`, `lowContext`, `rel` and hyperfunc calls have one value;
+    *  - variables have a value per execution, except bound variables, constants and `exec` parameters;
     *  - heap reads, permissions, and calls of functions and methods have a value per execution;
     *  - any other expression has one value if its subexpressions have. A let-bound variable has one value if its
     *    bound value has.
@@ -352,10 +376,13 @@ trait GhostExprTyping extends BaseTyping { this: TypeInfoImpl =>
     }
     e match {
       case _: PLow | _: PLowContext | _: PRel => Vector.empty
-      case q: PForall => if (containsRelational(q.body)) Vector.empty else perExecutionParts(q.body)
-      case q: PExists => if (containsRelational(q.body)) Vector.empty else perExecutionParts(q.body)
+      case n: PInvoke if isHyperCall(n) => Vector.empty
+      // quantifiers over executions are unrolled, so their bodies belong to this quantifier
+      case q: PForall => if (containsRelational(q.body) && !isExecQuantifier(q.vars)) Vector.empty else perExecutionParts(q.body)
+      case q: PExists => if (containsRelational(q.body) && !isExecQuantifier(q.vars)) Vector.empty else perExecutionParts(q.body)
       case n: PNamedOperand => entity(n.id) match {
         case _: BoundVariable => Vector.empty
+        case _: InParameter if exprType(n) == ExecT => Vector.empty
         case _: Variable => Vector(n)
         case _ => Vector.empty
       }
@@ -389,6 +416,13 @@ trait GhostExprTyping extends BaseTyping { this: TypeInfoImpl =>
       case n => sub(n)
     }
   }
+
+  /**
+    * Does `e`, the body of a hyperfunc, have one value for all executions? Boolean bodies always do: they are
+    * lifted, i.e., must hold in every execution.
+    */
+  private[typing] def isSingleValued(e: PExpression): Boolean =
+    underlyingType(exprType(e)) == BooleanT || perExecutionParts(e).isEmpty
 
   /**
     * Pure members (functions, methods, interface method signatures, closures, and method implementation proofs)
@@ -683,7 +717,7 @@ trait GhostExprTyping extends BaseTyping { this: TypeInfoImpl =>
 
       case n: PLow => go(n.exp)
       case _: PLowContext => true
-      case n: PRel => go(n.exp)
+      case n: PRel => go(n.exp) && go(n.index)
 
       case PCompositeLit(typ, _) => typ match {
         case _: PImplicitSizeArrayType => true
@@ -841,6 +875,9 @@ trait GhostExprTyping extends BaseTyping { this: TypeInfoImpl =>
     * @param triggers The sequence of triggers to be tested for validity.
     * @return True if `triggers` is a valid sequence of triggers.
     */
+  /** Quantifiers over executions only are unrolled, so they need no triggers. */
+  private def isExecQuantifier(vars: Vector[PBoundVariable]): Boolean = vars.forall(v => typeSymbType(v.typ) == ExecT)
+
   private def validTriggers(@unused vars: Vector[PBoundVariable], @unused triggers: Vector[PTrigger]) : Messages = {
     // TODO: As a temporary workaround, the validity checks for triggers are disabled because they are too restrictive.
     //       We should either extend the validity checks or, somehow, defer that task to Viper

@@ -1,0 +1,44 @@
+// Any copyright is dedicated to the Public Domain.
+// http://creativecommons.org/publicdomain/zero/1.0/
+
+package quantifierrigidfail01
+
+// ##(--hyperMode on --experimentalHyperfuncs)
+
+// In a quantifier over a relational assertion, the quantified variables have one value for all executions. Every other
+// expression outside of low, rel, and calls to hyperfuncs must have one value for all executions as well.
+
+// The cases without hyperfuncs are in ../quantifier-rigid-fail01.gobra.
+
+// Calls to hyperfuncs make a quantifier relational as well.
+decreases
+hyperfunc Low(x int) bool {
+	return low(x)
+}
+
+type T struct{ f int }
+
+decreases
+hyperfunc (t T) LowF() bool {
+	return low(t.f)
+}
+
+//:: ExpectedOutput(type_error)
+requires forall i int :: { &s[i] } 0 <= i && i < len(s) ==> Low(s[i])
+func hyperfuncCall(s []int) {
+}
+
+requires low(len(s))
+requires forall i int :: { &s[i] } 0 <= i && i < rel(len(s), 0) ==> Low(s[i])
+func hyperfuncCallOk(s []int) {
+}
+
+//:: ExpectedOutput(type_error)
+requires forall i int :: { &s[i] } 0 <= i && i < len(s) ==> s[i].LowF()
+func hyperfuncMethodCall(s []T) {
+}
+
+//:: ExpectedOutput(type_error)
+requires exists i int :: i == x && active(i)
+func activeCall(x int) {
+}

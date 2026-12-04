@@ -12,7 +12,7 @@ import viper.gobra.reporting.Source
 import viper.gobra.translator.transformers.ViperTransformer
 import viper.gobra.translator.util.VprInfo
 import viper.gobra.util.Violation
-import viper.hyperfuncs.{HyperfuncEncoding, HyperfuncsConfig, Multiplicity, ProductConstruction}
+import viper.hyperfuncs.{HyperfuncSignatures, HyperfuncsAnnotations}
 import viper.silver.ast._
 import viper.silver.ast.utility.Simplifier
 import viper.silver.plugin.standard.predicateinstance.PredicateInstance
@@ -22,7 +22,7 @@ import viper.silver.verifier.{AbstractError, ConsistencyError}
 
 import scala.annotation.{tailrec, unused}
 
-trait SIFLowGuardTransformer extends ProductConstruction {
+trait SIFLowGuardTransformer {
 
   /**
     * Constructs the product program of two copies of `p`. Relational assertions relate both copies; `rel(e, i)`
@@ -36,12 +36,8 @@ trait SIFLowGuardTransformer extends ProductConstruction {
     val hyperFuncs = hyperFunctions(p)
     val relPreds = relationalPredicates(p, hyperFuncs)
     val noDups = noDuplicates(p)
-    val ctx = newContext(relPreds, noDups, onlyMajor, noMinor, hyperFuncs, Set.empty)
-    val hyperFuncNames = p.functions.map(_.name).filter(hyperFuncs).toSet
-    // every execution is always active, so the encoding creates no names
-    encoding = new HyperfuncEncoding(this, new Multiplicity(p, hyperFuncNames),
-      viper.hyperfuncs.HyperfuncsAnnotations.executionParameters(p), HyperfuncsConfig(),
-      name => Violation.violation(s"The lockstep product does not create names ($name)"))
+    val signatures = new HyperfuncSignatures(HyperfuncsAnnotations.executionParameters(p))
+    val ctx = newContext(relPreds, noDups, onlyMajor, noMinor, hyperFuncs, signatures, Set.empty)
 
 
     val members =
@@ -94,10 +90,16 @@ trait SIFLowGuardTransformer extends ProductConstruction {
 
   /**
     * A hyper function abstracts over all executions. It is encoded as a single function that takes its execution
-    * parameters once and its other arguments once per execution, and whose contract and body are relational. Its
-    * result is a single value for all executions.
+    * parameters once and its other arguments once per execution (see [[HyperfuncSignatures]]), and whose contract and
+    * body are relational. Its result is a single value for all executions. Every execution is always active, so it
+    * takes no activation flags.
     */
-  def hyperFunction(f: Function, ctx: Context): Function = withCtx(ctx)(encoding.translateDefinition(f))
+  def hyperFunction(f: Function, ctx: Context): Function = {
+    val params = ctx.hyperfuncSignatures.parameters(f, Seq.empty, ctx.runs.size, (x, i) => runLocalVarDecl(x, ctx.runs(i)))
+    val defCtx = ctx.withRigidVariables(params.oneValue.toSeq)
+    f.copy(formalArgs = params.all, pres = f.pres.map(assertion(_, defCtx)), posts = f.posts.map(assertion(_, defCtx)),
+      body = f.body.map(relationalExp(_, defCtx)))(f.pos, VprInfo.removeHyperFunc(f.info), f.errT)
+  }
 
   def runFunction(f: Function, ctx: RunContext): Function = {
     f.copy(
@@ -371,7 +373,7 @@ trait SIFLowGuardTransformer extends ProductConstruction {
     */
   def relationalExp(e: Exp, ctx: Context): Exp = e match {
     case l: Let if isRelational(l, ctx) => relationalLet(l, ctx, (body, c) => relationalExp(body, c))
-    case r@SIFRelExp(_, lit) if 0 <= lit.i && lit.i < ctx.runs.size => withCtx(ctx)(encoding.translateRel(r, activation(ctx)))
+    case SIFRelExp(e, lit) if 0 <= lit.i && lit.i < ctx.runs.size => runExp(e, ctx.runs(lit.i.toInt))
     case r: SIFRelExp => throw new IllegalArgumentException(s"Unsupported execution identifier in $r")
     case f: FuncApp if ctx.isHyperFunction(f.funcname) => hyperFuncApp(f, ctx)
     case e if e.typ == Bool => assertion(e, ctx)
@@ -413,7 +415,9 @@ trait SIFLowGuardTransformer extends ProductConstruction {
     * A call to a hyper function receives the arguments of all executions. Relational (sub)expressions of the arguments
     * denote the same value in all executions.
     */
-  def hyperFuncApp(f: FuncApp, ctx: Context): Exp = withCtx(ctx)(encoding.translateCall(f, activation(ctx)))
+  def hyperFuncApp(f: FuncApp, ctx: Context): Exp =
+    ctx.hyperfuncSignatures.call(f, Seq.empty, ctx.runs.size, runWithRelational(_, ctx, ctx.major),
+      (a, i) => runWithRelational(a, ctx, ctx.runs(i)))
 
   /**
     * Translates a trigger of a quantifier whose bound variables are rigid. Since a rigid variable denotes the same
@@ -693,6 +697,7 @@ trait SIFLowGuardTransformer extends ProductConstruction {
                   _onlyMajor: String => Boolean,
                   _noMinor: Boolean,
                   _hyperFuncs: String => Boolean,
+                  _signatures: HyperfuncSignatures,
                   _rigidVars: Set[String],
                 ): Context = {
 
@@ -703,9 +708,10 @@ trait SIFLowGuardTransformer extends ProductConstruction {
       override def predicateFunctionName(n: String): String = s"${n}F"
       override def hasNoDuplicates(n: String): Boolean = _noDups(n)
       override def isHyperFunction(n: String): Boolean = _hyperFuncs(n)
+      override def hyperfuncSignatures: HyperfuncSignatures = _signatures
       override def isRigidVariable(n: String): Boolean = _rigidVars.contains(n)
       override def withRigidVariables(ns: Seq[String]): Context =
-        newContext(_relPreds, _noDups, _onlyMajor, _noMinor, _hyperFuncs, _rigidVars ++ ns)
+        newContext(_relPreds, _noDups, _onlyMajor, _noMinor, _hyperFuncs, _signatures, _rigidVars ++ ns)
 
       override lazy val runs: Seq[RunContext] =
         (0 until 2).map(new RunContextImpl(_))
@@ -729,36 +735,6 @@ trait SIFLowGuardTransformer extends ProductConstruction {
 
   def isRelationalTrigger(s: String): Boolean = s.startsWith("rel_")
 
-  /////////////////////////////// The lockstep product as a ProductConstruction ///////////////////////////////
-  //
-  // The signature, calls and `rel` of hyper functions are translated by the shared encoding of the hyperfuncs plugin
-  // (viper.hyperfuncs.HyperfuncEncoding); the contracts and bodies of their definitions, like all other relational
-  // assertions, by this transformer (`assertion`, `relationalExp`). Every execution is always active.
-
-  /** The encoding of hyper functions, set by [[program]]. */
-  protected var encoding: HyperfuncEncoding = null
-  /** The context in which [[encoding]] is called, see [[withCtx]]. */
-  private var currentCtx: Context = null
-
-  private def withCtx[T](ctx: Context)(body: => T): T = {
-    val saved = currentCtx
-    currentCtx = ctx
-    try body finally currentCtx = saved
-  }
-
-  /** Every execution is always active. */
-  private def activation(ctx: Context): Seq[Exp] = ctx.runs.map(_ => TrueLit()())
-
-  override def executions: Int = currentCtx.runs.size
-  override def activationIsTrivial: Boolean = true
-  override def inExecution(e: Exp, i: Int, act: Seq[Exp]): Exp = runWithRelational(e, currentCtx, currentCtx.runs(i))
-  override def lowComparison(l: SIFLowExp, i: Int, j: Int, act: Seq[Exp]): Exp =
-    EqCmp(runExp(l.exp, currentCtx.runs(i)), runExp(l.exp, currentCtx.runs(j)))(l.pos, l.info, l.errT)
-  override def inDefinition[T](params: Seq[LocalVarDecl], oneValue: Seq[String])
-                              (body: Seq[Seq[LocalVarDecl]] => T): T =
-    withCtx(currentCtx.withRigidVariables(oneValue))(body(currentCtx.runs.map(r => params.map(runLocalVarDecl(_, r)))))
-  override def definitionAssertion(e: Exp): Option[Exp] = Some(assertion(e, currentCtx))
-  override def definitionValue(e: Exp): Option[Exp] = Some(relationalExp(e, currentCtx))
 }
 
 trait Context {
@@ -768,6 +744,7 @@ trait Context {
   def predicateFunctionName(@unused n: String): String
   def hasNoDuplicates(@unused n: String): Boolean
   def isHyperFunction(@unused n: String): Boolean
+  def hyperfuncSignatures: HyperfuncSignatures
   /** Rigid variables are bound by quantifiers in relational assertions and denote the same value in all executions. */
   def isRigidVariable(@unused n: String): Boolean
   def withRigidVariables(ns: Seq[String]): Context

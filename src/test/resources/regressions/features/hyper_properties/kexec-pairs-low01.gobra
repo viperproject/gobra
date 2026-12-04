@@ -1,0 +1,63 @@
+// Any copyright is dedicated to the Public Domain.
+// http://creativecommons.org/publicdomain/zero/1.0/
+
+package kexecpairslow01
+
+// ##(--hyperMode on --hyperExecutions 4)
+
+// In a k-product, a callee whose contract relates only executions 0 and 1 can be used on every pair of the caller's
+// executions: its contract holds for all k-tuples, including (σᵢ, σⱼ, σⱼ, σⱼ), on which it means the same as on the
+// pair (σᵢ, σⱼ).
+
+// A helper verified against non-interference.
+ensures low(alice) && low(bob) ==> low(avg)
+func Average(alice, bob int) (avg int) {
+	return (alice + bob) / 2
+}
+
+// Executions 0 and 2 agree on the inputs, so they agree on the result. Without the pairwise instances, the helper's
+// contract would only say something when all four executions agree.
+requires rel(alice, 0) == rel(alice, 2) && rel(bob, 0) == rel(bob, 2)
+ensures  rel(res, 0) == rel(res, 2)
+func Caller(alice, bob int) (res int) {
+	return Average(alice, bob)
+}
+
+// The pairwise instances do not make an insecure caller verify.
+requires rel(alice, 0) == rel(alice, 2) && rel(bob, 0) == rel(bob, 2)
+//:: ExpectedOutput(postcondition_error:assertion_error)
+ensures  rel(res, 0) == rel(res, 1)
+func Leak(alice, bob int) (res int) {
+	return Average(alice, bob)
+}
+
+// Relational preconditions are obligations of the caller: a sink that requires a low argument must not accept a
+// secret.
+requires low(v)
+func Sink(v int)
+
+requires low(pub)
+func LeakToSink(pub int, sec int) {
+	Sink(pub)
+	//:: ExpectedOutput(precondition_error:assertion_error)
+	Sink(sec)
+}
+
+// Unary parts of the contract still hold for every execution.
+requires 0 <= x
+ensures  0 <= res && (low(x) ==> low(res))
+func Half(x int) (res int) {
+	return x / 2
+}
+
+requires 0 <= x && low(x)
+ensures  low(res) && res >= 0
+func HalfCaller(x int) (res int) {
+	return Half(x)
+}
+
+// A missing unary precondition is still reported.
+func BadCaller(x int) (res int) {
+	//:: ExpectedOutput(precondition_error:assertion_error)
+	return Half(x)
+}

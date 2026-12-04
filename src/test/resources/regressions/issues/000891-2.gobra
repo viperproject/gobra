@@ -1,0 +1,14 @@
+// Any copyright is dedicated to the Public Domain.
+// http://creativecommons.org/publicdomain/zero/1.0/
+
+package issue000891
+
+// ##(--hyperMode extended)
+
+// An array is low if all its elements are low.
+requires forall i int :: { b[i] } 0 <= i && i < 2 ==> low(b[i])
+func test2(b [2]int) {
+	assert low(b[0])
+	assert low(b[1])
+	assert low(b)
+}

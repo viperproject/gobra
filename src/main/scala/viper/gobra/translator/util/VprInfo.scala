@@ -20,12 +20,6 @@ object VprInfo {
   def isOpaque(info: vpr.Info): Boolean =
     info.getAllInfos[vpr.AnnotationInfo].exists(_.values.contains("opaque"))
 
-  /** Key of the annotation marking the Viper function that encodes `active(i)`. */
-  val activeExecutionAnnotationKey: String = viper.hyperfuncs.HyperfuncsAnnotations.activeExecutionKey
-
-  def isActiveExecution(info: vpr.Info): Boolean =
-    info.getAllInfos[vpr.AnnotationInfo].exists(_.values.contains(activeExecutionAnnotationKey))
-
   /** Key of the annotation marking Viper functions that encode hyper functions, see [[SIFLowGuardTransformer]]. */
   val hyperFuncAnnotationKey: String = viper.hyperfuncs.HyperfuncsAnnotations.hyperfunctionKey
 
@@ -39,22 +33,8 @@ object VprInfo {
 
   def isHyperFunc(info: vpr.Info): Boolean = viper.hyperfuncs.HyperfuncsAnnotations.isHyperfunction(info)
 
-  /**
-    * Key of the annotation listing the positions (among the Viper function's parameters) of the execution parameters
-    * of a hyperfunc, i.e., its parameters of type `exec`. An execution parameter has a single value for all executions,
-    * so the product constructions pass it once instead of once per execution.
-    */
-  val hyperFuncExecParamsAnnotationKey: String = viper.hyperfuncs.HyperfuncsAnnotations.executionParametersKey
-
   /** The positions of the execution parameters of the hyperfunc with info `info`. */
   def hyperFuncExecParams(info: vpr.Info): Set[Int] = viper.hyperfuncs.HyperfuncsAnnotations.executionParameters(info)
-
-  /** Attaches the annotation listing the execution parameters, if any, from the annotations of a hyperfunc member. */
-  def attachHyperFuncExecParams(info: vpr.Info, annotations: Vector[BackendAnnotation]): vpr.Info =
-    annotations.find(_.key == hyperFuncExecParamsAnnotationKey) match {
-      case Some(a) => attachBackendAnnotation(info, a.key, a.values: _*)
-      case None => info
-    }
 
   /** Removes the annotations marking hyper functions and their execution parameters, which are only used internally by Gobra. */
   def removeHyperFunc(info: vpr.Info): vpr.Info = viper.hyperfuncs.HyperfuncsAnnotations.withoutHyperfunctionAnnotations(info)

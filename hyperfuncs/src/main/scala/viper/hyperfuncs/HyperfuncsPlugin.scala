@@ -7,12 +7,11 @@
 package viper.hyperfuncs
 
 import fastparse._
-import viper.silver.ast.{NoPosition, Program}
+import viper.silver.ast.Program
 import viper.silver.ast.utility.rewriter.StrategyBuilder
 import viper.silver.parser._
 import viper.silver.plugin.sif.{PLowEventExp, PLowEventKeyword, PLowExp, PLowKeyword, PRelKeyword}
 import viper.silver.plugin.{ParserPluginTemplate, SilverPlugin}
-import viper.silver.verifier.ConsistencyError
 
 import scala.annotation.unused
 import scala.collection.mutable
@@ -95,21 +94,15 @@ class HyperfuncsPlugin(@unused reporter: viper.silver.reporter.Reporter,
     */
   override def beforeMethodFilter(input: Program): Program = {
     config = HyperfuncsConfig.of(input)
-    val normalized = HyperfuncsAnnotations.normalize(input)
-    val hyperNames = normalized.functions.filter(f => HyperfuncsAnnotations.isHyperfunction(f.info)).map(_.name).toSet
-    new HyperfuncsChecks(normalized, hyperNames, reportError).check()
+    val hyperNames = input.functions.filter(f => HyperfuncsAnnotations.isHyperfunction(f.info)).map(_.name).toSet
+    new HyperfuncsChecks(input, hyperNames, reportError).check()
     if (errors.nonEmpty) input
-    else HyperfuncsPreprocessing(normalized, hyperNames, config.executions)
+    else HyperfuncsPreprocessing(input, hyperNames)
   }
 
   /** Builds the product. Runs after Viper's default plugins, in particular the termination plugin. */
   override def beforeVerify(input: Program): Program = {
     val transformer = new ExtendedProduct(HyperfuncsPreprocessing.unmark(input), config)
-    if (config.executions != transformer.executions) {
-      reportError(ConsistencyError(s"This product construction relates ${transformer.executions} executions, but " +
-        s"${config.executions} were requested.", NoPosition))
-      return input
-    }
     transformer.Config.reportError = this.reportError
     // The SIF plugin assumes by default that execution 0 is active at the start of each method. That is sound only
     // if both executions are treated alike. `active(i)` and `rel(e, i)` single out one, so every activation is verified.

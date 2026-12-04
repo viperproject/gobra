@@ -82,7 +82,7 @@ trait BuiltInMemberTyping extends BaseTyping { this: TypeInfoImpl =>
       case ActiveFunctionTag => AbstractType(
         {
           case (n, t) =>
-            val k = config.hyperExecutionsOrDefault
+            val k = 2 // the two executions
             val outOfRange = n match {
               case inv: viper.gobra.ast.frontend.PInvoke => inv.args.exists {
                 case l: viper.gobra.ast.frontend.PIntLit => l.lit < 0 || k <= l.lit

@@ -691,7 +691,7 @@ case class PBoolType() extends PActualPredeclaredType("bool")
 case class PStringType() extends PActualPredeclaredType("string")
 case class PPermissionType() extends PGhostPredeclaredType("perm")
 case class PIntegerGhostType() extends PGhostPredeclaredType("integer") with PIntegerType
-/** The type of execution identifiers 0, …, k-1 in hyper mode; only allowed for parameters of hyperfuncs. */
+/** The type of execution identifiers 0 and 1 in hyper mode; only allowed for parameters of hyperfuncs and quantified variables. */
 case class PExecType() extends PGhostPredeclaredType("exec")
 
 sealed trait PIntegerType extends PType

@@ -753,9 +753,9 @@ trait ExprTyping extends BaseTyping { this: TypeInfoImpl =>
       val typCtx = getNonInterfaceTypeFromCtxt(exp)
       typCtx.map(underlyingType) match {
         case Some(intTypeCtx: IntT) => assignableWithinBounds.errors(intTypeCtx, exp)(exp)
-        // an execution: one of 0, …, k-1
+        // an execution: 0 or 1
         case Some(ExecT) =>
-          val k = config.hyperExecutionsOrDefault
+          val k = 2 // the two executions
           error(exp, s"executions are numbered from 0 to ${k - 1}, but $exp was provided",
             intConstantEval(exp).exists(i => i < 0 || k <= i))
         case Some(t) => error(exp, s"$exp is not assignable to type $t")

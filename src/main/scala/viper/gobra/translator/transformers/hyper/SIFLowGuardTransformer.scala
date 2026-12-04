@@ -12,7 +12,7 @@ import viper.gobra.reporting.Source
 import viper.gobra.translator.transformers.ViperTransformer
 import viper.gobra.translator.util.VprInfo
 import viper.gobra.util.Violation
-import viper.hyperfuncs.{HyperfuncSignatures, HyperfuncsAnnotations}
+import viper.hyperfuncs.{HFActiveExp, HyperfuncSignatures, HyperfuncsAnnotations}
 import viper.silver.ast._
 import viper.silver.ast.utility.Simplifier
 import viper.silver.plugin.standard.predicateinstance.PredicateInstance
@@ -95,7 +95,7 @@ trait SIFLowGuardTransformer {
     * takes no activation flags.
     */
   def hyperFunction(f: Function, ctx: Context): Function = {
-    val params = ctx.hyperfuncSignatures.parameters(f, Seq.empty, ctx.runs.size, (x, i) => runLocalVarDecl(x, ctx.runs(i)))
+    val params = ctx.hyperfuncSignatures.parameters(f, Seq.empty, (x, i) => runLocalVarDecl(x, ctx.runs(i)))
     val defCtx = ctx.withRigidVariables(params.oneValue.toSeq)
     f.copy(formalArgs = params.all, pres = f.pres.map(assertion(_, defCtx)), posts = f.posts.map(assertion(_, defCtx)),
       body = f.body.map(relationalExp(_, defCtx)))(f.pos, VprInfo.removeHyperFunc(f.info), f.errT)
@@ -416,7 +416,7 @@ trait SIFLowGuardTransformer {
     * denote the same value in all executions.
     */
   def hyperFuncApp(f: FuncApp, ctx: Context): Exp =
-    ctx.hyperfuncSignatures.call(f, Seq.empty, ctx.runs.size, runWithRelational(_, ctx, ctx.major),
+    ctx.hyperfuncSignatures.call(f, Seq.empty, runWithRelational(_, ctx, ctx.major),
       (a, i) => runWithRelational(a, ctx, ctx.runs(i)))
 
   /**
@@ -817,18 +817,8 @@ class SIFLowGuardTransformerImpl(config: Config) extends SIFLowGuardTransformer 
     (x: String) => nameBased(x) || annotationBased.contains(x)
   }
 
-  /**
-    * In the lockstep encoding (and without hyper properties), every execution is always active, so `active(i)` is
-    * `true`. The function encoding `active` is removed.
-    */
-  def removeActive(p: Program): Program = {
-    val active = p.functions.filter(f => VprInfo.isActiveExecution(f.info)).map(_.name).toSet
-    if (active.isEmpty) p
-    else {
-      val replaced = p.transform { case f: FuncApp if active(f.funcname) => TrueLit()(f.pos, f.info, f.errT) }
-      replaced.copy(functions = replaced.functions.filterNot(f => active(f.name)))(p.pos, p.info, p.errT)
-    }
-  }
+  /** In the lockstep encoding (and without hyper properties), every execution is always active: `active(i)` is `true`. */
+  def removeActive(p: Program): Program = p.transform { case a: HFActiveExp => TrueLit()(a.pos, a.info, a.errT) }
 
   override def transform(task: BackendVerifier.Task): Either[Seq[AbstractError], BackendVerifier.Task] = {
     config.hyperModeOrDefault match {

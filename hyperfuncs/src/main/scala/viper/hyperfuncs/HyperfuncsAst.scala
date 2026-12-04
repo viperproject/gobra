@@ -15,6 +15,9 @@ import viper.silver.verifier.reasons.FeatureUnsupported
 
 /** AST nodes of the plugin. `low`, `lowEvent` and `rel` with a literal reuse the SIF plugin's nodes. */
 object HyperfuncsAst {
+  /** The two executions that relational assertions relate. */
+  val Executions: Seq[Int] = Seq(0, 1)
+
   /** The name of the type of execution identifiers. */
   val ExecTypeName: String = "Exec"
   val ExecType: DomainType = DomainType(ExecTypeName, Map.empty[TypeVar, Type])(Seq.empty)

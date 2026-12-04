@@ -593,7 +593,8 @@ class DefaultPrettyPrinter extends PrettyPrinter with kiama.output.PrettyPrinter
 
     case Low(exp) => "low" <> parens(showExpr(exp))
     case LowContext() => "low_context"
-    case Rel(exp, lit) => "rel" <> parens(showExpr(exp) <> "," <+> showExpr(lit))
+    case Rel(exp, index) => "rel" <> parens(showExpr(exp) <> "," <+> showExpr(index))
+    case Active(index) => "active" <> parens(showExpr(index))
 
     case DfltVal(typ) => "dflt" <> brackets(showType(typ))
     case Tuple(args) => parens(showExprList(args))

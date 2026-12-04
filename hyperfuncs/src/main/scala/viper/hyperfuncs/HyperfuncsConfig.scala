@@ -15,7 +15,6 @@ import viper.silver.ast.{Info, Infoed, NoInfo, Node, Positioned, Program}
   * attaches the options to the program's `info` ([[HyperfuncsConfig.attachTo]]). Programs without options use the
   * defaults.
   *
-  * @param executions          the number k of executions, numbered `0 … k-1`. [[ExtendedProduct]] supports only 2.
   * @param sifExperimental     the SIF plugin's `enableExperimentalFeatures`.
   * @param sifGotoLowEvent     the SIF plugin's `enableGotoLowEventEncoding`.
   * @param productCallback     receives the product program, e.g., to print it.
@@ -23,8 +22,7 @@ import viper.silver.ast.{Info, Infoed, NoInfo, Node, Positioned, Program}
   *                            map a failure back to its source. The default reports "Assertion active(i) might not
   *                            hold" at the `rel`.
   */
-case class HyperfuncsConfig(executions: Int = 2,
-                            sifExperimental: Boolean = false,
+case class HyperfuncsConfig(sifExperimental: Boolean = false,
                             sifGotoLowEvent: Boolean = false,
                             productCallback: Option[Program => Unit] = None,
                             activeConditionInfo: (Node with Infoed with Positioned, Int) => Info = (_, _) => NoInfo)

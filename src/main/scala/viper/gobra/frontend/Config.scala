@@ -306,8 +306,6 @@ case class Config(
 
   val backendOrDefault: ViperBackend = backend getOrElse ConfigDefaults.DefaultBackend
   val hyperModeOrDefault: Hyper.Mode = hyperMode getOrElse ConfigDefaults.DefaultHyperMode
-  /** number of executions related by hyper properties, i.e., the arity of the product program (fixed for now) */
-  val hyperExecutionsOrDefault: Int = 2
 
   lazy val typeBounds: TypeBounds =
     if (int32bit) {

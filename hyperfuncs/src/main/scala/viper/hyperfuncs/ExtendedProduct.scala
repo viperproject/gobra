@@ -32,9 +32,6 @@ import scala.collection.mutable
   */
 class ExtendedProduct(p: Program, config: HyperfuncsConfig) extends SIFExtendedTransformer {
 
-  /** The number of executions. */
-  val executions: Int = 2
-
   private val hyperFunctions: Map[String, Function] =
     p.functions.filter(f => HyperfuncsAnnotations.isHyperfunction(f.info)).map(f => f.name -> f).toMap
 
@@ -118,7 +115,7 @@ class ExtendedProduct(p: Program, config: HyperfuncsConfig) extends SIFExtendedT
 
   /** A call passes the caller's activation; the arguments of inactive executions are placeholders. */
   private def translateCall(f: FuncApp, act: Seq[Exp]): Exp =
-    signatures.call(f, act, executions, inExecution(_, 0, act), (a, i) =>
+    signatures.call(f, act, inExecution(_, 0, act), (a, i) =>
       if (isTrue(act(i))) inExecution(a, i, act)
       else CondExp(act(i), inExecution(a, i, act), placeholder(a.typ))(a.pos, a.info, a.errT))
 
@@ -126,8 +123,8 @@ class ExtendedProduct(p: Program, config: HyperfuncsConfig) extends SIFExtendedT
 
   /** `H(x̄)` becomes `H(a₀, a₁, ē, x̄₀, x̄₁)`; execution 1 reads the copies of the parameters. */
   private def translateDefinition(f: Function): Function = {
-    val flags = (0 until executions).map(i => LocalVarDecl(NameTransformer.getUnusedName(s"act$i"), Bool)())
-    val params = signatures.parameters(f, flags, executions, (x, i) =>
+    val flags = HyperfuncsAst.Executions.map(i => LocalVarDecl(NameTransformer.getUnusedName(s"act$i"), Bool)())
+    val params = signatures.parameters(f, flags, (x, i) =>
       if (i == 0) x else x.copy(name = NameTransformer.getUnusedName(x.name))(x.pos, x.info, x.errT))
     val act = flags.map(_.localVar)
     val primedBefore = primedNames.clone()
@@ -160,7 +157,7 @@ class ExtendedProduct(p: Program, config: HyperfuncsConfig) extends SIFExtendedT
       case c@CondExp(cnd, t, f) if relational(c) => CondExp(rec(cnd), rec(t), rec(f))(c.pos, c.info, c.errT)
       case l: SIFLowExp => translateLow(l, act)
       case q@Forall(vars, triggers, body) if relational(q) =>
-        val newTriggers = triggers.flatMap(t => (0 until executions).map(i =>
+        val newTriggers = triggers.flatMap(t => HyperfuncsAst.Executions.map(i =>
           Trigger(t.exps.map(x => inExecution(x, i, act)))(t.pos, t.info, t.errT))).distinct
         Forall(vars, newTriggers, hyperAssertion(body, act, oneValue ++ vars.map(_.name)))(q.pos, q.info, q.errT)
       case q@Exists(vars, triggers, body) if relational(q) =>
@@ -170,7 +167,7 @@ class ExtendedProduct(p: Program, config: HyperfuncsConfig) extends SIFExtendedT
       case e if relational(e) && multiplicity.hasOneValue(e, oneValue) =>
         inExecution(e, 0, act)
       case e =>
-        (0 until executions).map(i => implies(act(i), inExecution(e, i, act))(e))
+        HyperfuncsAst.Executions.map(i => implies(act(i), inExecution(e, i, act))(e))
           .reduceLeft((a, b) => And(a, b)(e.pos, e.info, e.errT))
     }
   }
@@ -191,7 +188,7 @@ class ExtendedProduct(p: Program, config: HyperfuncsConfig) extends SIFExtendedT
 
   /** Unfolds the predicate instance in each active execution around `body`. */
   private def unfoldInEach(u: Unfolding, pap: PredicateAccessPredicate, body: Exp, act: Seq[Exp]): Exp =
-    (0 until executions).foldRight(body) { (i, inner) =>
+    HyperfuncsAst.Executions.foldRight(body) { (i, inner) =>
       val papI = inExecution(pap, i, act).asInstanceOf[PredicateAccessPredicate]
       cond(act(i), Unfolding(papI, inner)(u.pos, u.info, u.errT), inner)(u)
     }

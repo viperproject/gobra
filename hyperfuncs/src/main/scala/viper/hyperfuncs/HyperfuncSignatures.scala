@@ -12,7 +12,7 @@ import viper.silver.verifier.reasons.AssertionFalse
 /**
   * The part of the hyperfunction encoding that every product construction shares: signatures and calls.
   *
-  * A hyperfunction `H(ē, x̄)` over k executions becomes `H(a₀ … aₖ₋₁, ē, x̄₀ … x̄ₖ₋₁)`:
+  * A hyperfunction `H(ē, x̄)` becomes `H(a₀, a₁, ē, x̄₀, x̄₁)`:
   *  - activation flags `aᵢ`, if executions may be inactive;
   *  - the execution parameters `ē`, once;
   *  - one copy `x̄ᵢ` of the other parameters per execution.
@@ -31,10 +31,10 @@ class HyperfuncSignatures(execParams: Map[String, Set[Int]]) {
     * @param flags the activation flags, or none
     * @param copy  `copy(x, i)` is the copy of parameter `x` for execution `i`
     */
-  def parameters(f: Function, flags: Seq[LocalVarDecl], executions: Int,
+  def parameters(f: Function, flags: Seq[LocalVarDecl],
                  copy: (LocalVarDecl, Int) => LocalVarDecl): HyperfuncParameters = {
     val (execArgs, valueArgs) = f.formalArgs.zipWithIndex.partition { case (_, i) => execs(f.name)(i) }
-    HyperfuncParameters(flags, execArgs.map(_._1), (0 until executions).map(i => valueArgs.map(a => copy(a._1, i))))
+    HyperfuncParameters(flags, execArgs.map(_._1), HyperfuncsAst.Executions.map(i => valueArgs.map(a => copy(a._1, i))))
   }
 
   /**
@@ -44,10 +44,10 @@ class HyperfuncSignatures(execParams: Map[String, Set[Int]]) {
     * @param execArg the argument for an execution parameter, which has one value for all executions
     * @param arg     `arg(e, i)` is the argument `e` in execution `i`
     */
-  def call(f: FuncApp, flags: Seq[Exp], executions: Int, execArg: Exp => Exp, arg: (Exp, Int) => Exp): FuncApp = {
+  def call(f: FuncApp, flags: Seq[Exp], execArg: Exp => Exp, arg: (Exp, Int) => Exp): FuncApp = {
     val indexed = f.args.zipWithIndex
     val execArgs = indexed.collect { case (a, k) if execs(f.funcname)(k) => execArg(a) }
-    val valueArgs = (0 until executions).flatMap(i => indexed.collect { case (a, k) if !execs(f.funcname)(k) => arg(a, i) })
+    val valueArgs = HyperfuncsAst.Executions.flatMap(i => indexed.collect { case (a, k) if !execs(f.funcname)(k) => arg(a, i) })
     // errors show the call as written, not its translation over the executions
     val shown = ReTrafo({ case AssertionFalse(_) => AssertionFalse(f) })
     FuncApp(f.funcname, flags ++ execArgs ++ valueArgs)(f.pos, f.info, f.typ, MakeTrafoPair(shown, f.errT))

@@ -17,7 +17,7 @@ method Abs(x: Int) returns (res: Int)
 
 ## Language
 
-Relational assertions relate k executions, numbered `0 … k-1`. This plugin's product relates k = 2.
+Relational assertions relate two executions, numbered 0 and 1.
 
 | construct | meaning |
 |---|---|
@@ -27,7 +27,7 @@ Relational assertions relate k executions, numbered `0 … k-1`. This plugin's p
 | `active(i)` | execution `i` is active here |
 | `lowEvent` | all executions reach this point, or none does |
 | `forall i: Exec :: E`, `exists i: Exec :: E` | quantifiers over the executions, unrolled |
-| `Exec` | execution identifiers, for hyperfunction parameters and quantified variables; arguments may be literals `0 … k-1`; only `==` and `!=` |
+| `Exec` | execution identifiers, for hyperfunction parameters and quantified variables; arguments may be the literals 0 and 1; only `==` and `!=` |
 
 - **Lifting:** a boolean assertion that may differ between executions must hold in each active execution.
 - Hyperfunctions may be abstract, recursive (with `decreases`), read the heap, have postconditions, and call other
@@ -82,15 +82,15 @@ Violations are consistency errors.
 | [HyperfuncsChecks.scala](src/main/scala/viper/hyperfuncs/HyperfuncsChecks.scala) | the static rules |
 | [Multiplicity.scala](src/main/scala/viper/hyperfuncs/Multiplicity.scala) | which expressions are relational, and which have one value |
 | [HyperfuncsPreprocessing.scala](src/main/scala/viper/hyperfuncs/HyperfuncsPreprocessing.scala) | inlines relational `let`s, unrolls `Exec` quantifiers, lowers `Exec` to `Int`, and hides `low`/`rel`/`active` from the termination plugin |
-| [HyperfuncSignatures.scala](src/main/scala/viper/hyperfuncs/HyperfuncSignatures.scala) | what every product shares: the signature of a hyperfunction over k executions, and its calls |
-| [ExtendedProduct.scala](src/main/scala/viper/hyperfuncs/ExtendedProduct.scala) | the SIF plugin's product (k = 2), extended by subclassing: `rel`, `active`, `low`, calls, contracts and bodies of hyperfunctions, termination proofs |
+| [HyperfuncSignatures.scala](src/main/scala/viper/hyperfuncs/HyperfuncSignatures.scala) | what every product shares: the signature of a hyperfunction over the two executions, and its calls |
+| [ExtendedProduct.scala](src/main/scala/viper/hyperfuncs/ExtendedProduct.scala) | the SIF plugin's product, extended by subclassing: `rel`, `active`, `low`, calls, contracts and bodies of hyperfunctions, termination proofs |
 | [HyperfuncsAst.scala](src/main/scala/viper/hyperfuncs/HyperfuncsAst.scala), [HyperfuncsPAst.scala](src/main/scala/viper/hyperfuncs/HyperfuncsPAst.scala) | AST nodes: `active`, `rel` with an `Exec` index, execution literals |
 | [HyperfuncsAnnotations.scala](src/main/scala/viper/hyperfuncs/HyperfuncsAnnotations.scala) | how front ends that build Viper ASTs mark hyperfunctions |
 | [HyperfuncsConfig.scala](src/main/scala/viper/hyperfuncs/HyperfuncsConfig.scala) | options; front ends attach them to the program |
 
 ### Design
 
-- **Shared signatures.** `HyperfuncSignatures` fixes how a hyperfunction and its calls look over k executions:
+- **Shared signatures.** `HyperfuncSignatures` fixes how a hyperfunction and its calls look over the two executions:
   activation flags (if executions may be inactive), execution parameters once, the other parameters per execution.
   Each product translates the contracts and bodies of hyperfunctions with its own translation of assertions.
 - **Subclassing.** `ExtendedProduct` extends silver's `SIFExtendedTransformer`. A change to silver that breaks it shows

@@ -13,18 +13,17 @@ import viper.silver.plugin.sif.SIFRelExp
 case object PActiveKeyword extends PKw("active") with PKeywordLang
 
 private object PExecIndex {
-  /** Executions are numbered `0 … k-1`. Parsed programs use the default k. */
-  def checkLiteral(i: BigInt): Option[String] = {
-    val k = HyperfuncsConfig().executions
-    if (0 <= i && i < k) None else Some(s"executions are numbered from 0 to ${k - 1}, but $i was given.")
-  }
+  /** The executions are 0 and 1. */
+  def checkLiteral(i: BigInt): Option[String] =
+    if (HyperfuncsAst.Executions.contains(i.toInt) && i.isValidInt) None
+    else Some(s"executions are numbered 0 and 1, but $i was given.")
 
   def isExecType(t: PType): Boolean = t match {
     case d: PDomainType => d.domain.name == HyperfuncsAst.ExecTypeName && d.typeArgs.isEmpty
     case _ => false
   }
 
-  /** Checks an execution index: a literal `0 … k-1`, or an expression of type Exec. */
+  /** Checks an execution index: a literal 0 or 1, or an expression of type Exec. */
   def check(idx: PExp, t: TypeChecker, what: String): Option[String] = idx match {
     case PIntLit(i) => checkLiteral(i).map(m => s"The execution of $what is out of range: $m")
     case _ =>

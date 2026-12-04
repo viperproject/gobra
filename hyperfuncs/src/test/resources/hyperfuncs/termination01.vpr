@@ -8,6 +8,7 @@
 // must fail. `Loops` in features01.vpr is the same with a relational atom in a positive position.
 
 hyperfunction G(n: Int): Bool
+  decreases
 { low(n) }
 
 // a call of a hyperfunction under a negation

@@ -10,26 +10,20 @@ import viper.hyperfuncs.HyperfuncsAst.isExecType
 import viper.silver.ast._
 import viper.silver.ast.utility.Simplifier
 import viper.silver.ast.utility.rewriter.Traverse
-import viper.silver.plugin.sif.{SIFLowEventExp, SIFLowExp, SIFRelExp}
+import viper.silver.plugin.sif.{SIFLowExp, SIFRelExp}
 import viper.silver.plugin.standard.termination.DecreasesTuple
 
 import scala.collection.mutable
 
 /**
-  * Rewrites the type-checked program into the form that [[ExtendedProduct]] translates. It runs before Viper's
-  * termination plugin:
-  *
-  *  0. Let-expressions whose bodies are relational are inlined (see [[inlineRelationalLets]]).
-  *  1. Execution quantifiers `forall i: Exec :: e` (`exists`) are unrolled into a conjunction (disjunction) over the
-  *     executions `0`, …, `k-1` ([[HyperfuncsConfig.executions]]).
-  *  2. Execution identifiers become integers: parameters of type Exec get type Int and the implicit precondition
-  *     `0 <= i && i < k`, and `rel(e, i)` with a parameter `i` becomes the case distinction
-  *     `i == 0 ? rel(e, 0) : … : rel(e, k-1)`. The
-  *     execution parameters of each hyperfunction are remembered, since they are passed once, not per execution.
-  *  3. Hyperfunctions carry an annotation (see [[HyperfuncsAnnotations]]), which Viper's termination
-  *     plugin copies to the termination proofs it generates for them. In their contracts and bodies, `low`, `rel` and `active` become calls of abstract marker
-  *     functions, since the termination plugin does not support the information-flow constructs. [[unmark]] restores
-  *     them after the termination plugin ran.
+  * Prepares the checked program for [[ExtendedProduct]]. Runs before Viper's termination plugin.
+  *  0. Inlines let-expressions with relational bodies ([[inlineRelationalLets]]).
+  *  1. Unrolls quantifiers over executions `0 … k-1`.
+  *  2. Lowers execution identifiers to integers:
+  *     - an Exec parameter `i` becomes an Int with the precondition `0 <= i && i < k`;
+  *     - `rel(e, i)` with a parameter `i` becomes `i == 0 ? rel(e, 0) : … : rel(e, k-1)`.
+  *  3. Replaces `low`, `rel` and `active` in hyperfunctions by calls of marker functions, since the termination plugin
+  *     does not support them. [[unmark]] restores them afterwards.
   */
 object HyperfuncsPreprocessing {
   val lowMarkerKey: String = "hyperfunctionLowMarker"
@@ -40,15 +34,15 @@ object HyperfuncsPreprocessing {
   private def isMarker(f: Function): Boolean =
     hasKey(f.info, lowMarkerKey) || hasKey(f.info, relMarkerKey) || hasKey(f.info, activeMarkerKey)
 
-  /** Unrolls quantifiers over executions (bottom-up, such that nested quantifiers are unrolled first). */
-  def unrollExecutionQuantifiers[N <: Node](n: N): N = n.transform({
-    case q: QuantifiedExp if q.variables.exists(v => isExecType(v.typ)) => unroll(q)
+  /** Unrolls quantifiers over the `k` executions, innermost first. */
+  def unrollExecutionQuantifiers[N <: Node](n: N, k: Int): N = n.transform({
+    case q: QuantifiedExp if q.variables.exists(v => isExecType(v.typ)) => unroll(q, k)
   }, Traverse.BottomUp)
 
-  private def unroll(q: QuantifiedExp): Exp = {
+  private def unroll(q: QuantifiedExp, k: Int): Exp = {
     val (execVars, others) = q.variables.partition(v => isExecType(v.typ))
     val assignments: Seq[Map[LocalVar, Exp]] = execVars.foldLeft(Seq(Map.empty[LocalVar, Exp])) { (acc, v) =>
-      for (m <- acc; i <- 0 until HyperfuncsConfig.executions) yield m + (v.localVar -> HFExecLit(i)(q.pos))
+      for (m <- acc; i <- 0 until k) yield m + (v.localVar -> HFExecLit(i)(q.pos))
     }
     // comparisons of execution literals are decided, such that instances like `0 != 0 && ...` disappear
     def decide(e: Exp): Exp = Simplifier.simplify(e.transform {
@@ -76,68 +70,59 @@ object HyperfuncsPreprocessing {
   }
 
   /**
-    * Inlines `let x == e in b` where `b` contains relational constructs: the bound value is unary, i.e., one value per
-    * execution, so `rel(x, i)` in `b` must denote the value of `e` in execution i, not the one of the execution in
-    * which the let-expression is evaluated.
+    * Inlines `let x == e in b` if `b` is relational.
+    *  - `x` may have a value per execution, so `rel(x, 1)` must be `e` in execution 1.
+    *  - The product binds `x` only once, in the execution that evaluates the let. `rel(x, 1)` would read that value.
     */
   def inlineRelationalLets[N <: Node](n: N, isRelational: Node => Boolean): N = n.transform({
     case Let(v, e, body) if body.exists(isRelational) => body.replace(v.localVar, e)
   }, Traverse.BottomUp)
 
   /** Replaces execution identifiers by integers in `n`. */
-  def lowerExecutions[N <: Node](n: N): N = n.transform({
+  def lowerExecutions[N <: Node](n: N, k: Int): N = n.transform({
     case d: LocalVarDecl if isExecType(d.typ) => LocalVarDecl(d.name, Int)(d.pos, d.info, d.errT)
     case v: LocalVar if isExecType(v.typ) => LocalVar(v.name, Int)(v.pos, v.info, v.errT)
     case l: HFExecLit => IntLit(l.n)(l.pos, l.info, l.errT)
     case r@HFRelExp(e, idx) =>
-      val e2 = lowerExecutions(e)
-      lowerExecutions(idx) match {
+      val e2 = lowerExecutions(e, k)
+      lowerExecutions(idx, k) match {
         case i: IntLit => SIFRelExp(e2, i)(r.pos, r.info, r.errT)
         case i =>
           def relIn(j: Int): Exp = SIFRelExp(e2, IntLit(j)(r.pos))(r.pos, r.info, r.errT)
-          val k = HyperfuncsConfig.executions
           (k - 2 to 0 by -1).foldLeft(relIn(k - 1)) { (els, j) =>
             CondExp(EqCmp(i, IntLit(j)(r.pos))(r.pos), relIn(j), els)(r.pos, r.info, r.errT)
           }
       }
-    case a@HFActiveExp(idx) => HFActiveExp(lowerExecutions(idx))(a.pos, a.info, a.errT)
+    case a@HFActiveExp(idx) => HFActiveExp(lowerExecutions(idx, k))(a.pos, a.info, a.errT)
   })
 
-  /**
-    * Applies steps 1-3 to a program that passed [[HyperfuncsChecks]]. Returns the program and, for each hyperfunction,
-    * the indices of its execution parameters.
-    */
-  def apply(p: Program, hyper: Set[String]): (Program, Map[String, Set[Int]]) = {
+  /** Applies steps 0-3. Also returns the positions of each hyperfunction's execution parameters. */
+  def apply(p: Program, hyper: Set[String], k: Int): (Program, Map[String, Set[Int]]) = {
     // parameters of type Exec (Viper's surface syntax) and the positions listed in the annotation (front ends)
     val execParams: Map[String, Set[Int]] = p.functions.filter(f => hyper(f.name)).map(f =>
       f.name -> (f.formalArgs.zipWithIndex.collect { case (a, i) if isExecType(a.typ) => i }.toSet ++
         HyperfuncsAnnotations.executionParameters(f.info))).toMap
 
-    def isRelational(n: Node): Boolean = n match {
-      case _: SIFLowExp | _: SIFLowEventExp | _: SIFRelExp | _: HFRelExp | _: HFActiveExp => true
-      case f: FuncApp => hyper(f.funcname)
-      case q: QuantifiedExp => q.variables.exists(v => isExecType(v.typ))
-      case _ => false
-    }
-    val unrolled = unrollExecutionQuantifiers(inlineRelationalLets(p, isRelational))
+    val multiplicity = new Multiplicity(p, hyper)
+    val unrolled = unrollExecutionQuantifiers(inlineRelationalLets(p, multiplicity.isRelationalNode), k)
 
     val functions = unrolled.functions.map { f =>
-      if (!hyper(f.name)) lowerExecutions(f)
+      if (!hyper(f.name)) lowerExecutions(f, k)
       else {
         // implicit range of the execution parameters
         val ranges = f.formalArgs.filter(a => isExecType(a.typ)).map { a =>
           val v = LocalVar(a.name, Int)(a.pos)
-          And(LeCmp(IntLit(0)(a.pos), v)(a.pos), LtCmp(v, IntLit(HyperfuncsConfig.executions)(a.pos))(a.pos))(a.pos)
+          And(LeCmp(IntLit(0)(a.pos), v)(a.pos), LtCmp(v, IntLit(k)(a.pos))(a.pos))(a.pos)
         }
-        val lowered = lowerExecutions(f)
+        val lowered = lowerExecutions(f, k)
         lowered.copy(pres = ranges ++ lowered.pres)(lowered.pos, lowered.info, lowered.errT)
       }
     }
     val lowered = unrolled.copy(
-      domains = unrolled.domains.filterNot(_.name == HyperfuncsAst.ExecTypeName).map(lowerExecutions(_)),
+      domains = unrolled.domains.filterNot(_.name == HyperfuncsAst.ExecTypeName).map(lowerExecutions(_, k)),
       functions = functions,
-      predicates = unrolled.predicates.map(lowerExecutions(_)),
-      methods = unrolled.methods.map(lowerExecutions(_)))(p.pos, p.info, p.errT)
+      predicates = unrolled.predicates.map(lowerExecutions(_, k)),
+      methods = unrolled.methods.map(lowerExecutions(_, k)))(p.pos, p.info, p.errT)
     (mark(lowered, hyper), execParams)
   }
 

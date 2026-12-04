@@ -362,10 +362,14 @@ trait GhostExprTyping extends BaseTyping { this: TypeInfoImpl =>
   }
 
   /**
-    * The maximal subexpressions of the body `e` of a relational quantifier that may have a different value in each
-    * execution: program variables, reads of the heap, permissions, and calls with arguments that refer to memory.
-    * The arguments of `low`, `rel`, and calls to hyperfuncs are evaluated per execution by definition. Nested relational
-    * quantifiers are checked on their own.
+    * The maximal subexpressions of `e` that may have a different value in each execution. One rule, also checked by
+    * the hyperfuncs plugin (`Multiplicity`):
+    *  - `low`, `lowContext`, `rel` and hyperfunc calls have one value;
+    *  - variables have a value per execution, except bound variables, constants and `exec` parameters;
+    *  - heap reads, permissions, and calls of functions and methods have a value per execution;
+    *  - any other expression has one value if its subexpressions have. A let-bound variable has one value if its
+    *    bound value has.
+    * Nested relational quantifiers are checked on their own.
     */
   private def perExecutionParts(e: PExpression): Vector[PExpression] = {
     def sub(n: PNode): Vector[PExpression] = tree.child(n).flatMap {
@@ -395,32 +399,32 @@ trait GhostExprTyping extends BaseTyping { this: TypeInfoImpl =>
         case _: SliceT | _: MapT => Vector(e)
         case _ => sub(n)
       }
-      case n: PInvoke if n.args.exists(a => isReferenceType(exprType(a))) => Vector(e)
+      case n: PInvoke => resolve(n) match {
+        // domain functions and built-in functions are mathematical, like operators
+        case Some(ap.FunctionCall(_: ap.DomainFunction | _: ap.BuiltInFunctionKind, _)) => sub(n)
+        case Some(_: ap.FunctionLikeCall) => Vector(e)
+        case _ => sub(n)
+      }
+      case n: PUnfolding => perExecutionParts(n.op)
+      case n: PLet =>
+        // a let-bound variable has one value if its bound value has
+        val oneValue = n.ass.left.zip(n.ass.right).collect {
+          case (id, bound) if perExecutionParts(bound).isEmpty => id.name
+        }.toSet
+        perExecutionParts(n.op).filter {
+          case op: PNamedOperand => !oneValue(op.id.name)
+          case _ => true
+        }
       case n => sub(n)
     }
   }
 
   /**
-    * Returns whether `e` denotes a single value for all executions, i.e., whether it does not depend on the
-    * value of a program variable in a particular execution, except through `rel`, `low`, or hyper function calls.
-    * Boolean expressions are always accepted, as they are lifted to hold in all executions. Execution parameters
-    * (of type `exec`) denote a single execution; all other parameters have a value per execution.
+    * Does `e`, the body of a hyperfunc, have one value for all executions? Boolean bodies always do: they are
+    * lifted, i.e., must hold in every execution.
     */
-  private[typing] def isSingleValued(e: PExpression): Boolean = e match {
-    case _: PRel | _: PLow | _: PLowContext => true
-    case n: PInvoke if isHyperCall(n) => true
-    case _ if underlyingType(exprType(e)) == BooleanT => true
-    case n: PNamedOperand => entity(n.id) match {
-      case _: BoundVariable | _: Constant => true
-      case _: InParameter => exprType(n) == ExecT
-      case _ => false
-    }
-    case _: PBasicLiteral => true
-    case n => tree.child(n).forall {
-      case c: PExpression => isSingleValued(c)
-      case _ => true
-    }
-  }
+  private[typing] def isSingleValued(e: PExpression): Boolean =
+    underlyingType(exprType(e)) == BooleanT || perExecutionParts(e).isEmpty
 
   /**
     * Pure members (functions, methods, interface method signatures, closures, and method implementation proofs)

@@ -17,13 +17,14 @@ import viper.hyperfuncs.HyperfuncsConfig
 import viper.silver.{ast => vpr}
 
 import java.nio.file.{Files, Paths}
+import scala.annotation.unused
 import scala.io.Source
 import scala.util.Using
 
 trait ViperBackend extends CliEnumConverter.EnumCase {
   def create(exePaths: Vector[String], config: Config, pkgInfo: PackageInfo)(implicit executor: GobraExecutionContext): ViperVerifier
 
-  protected def buildOptions(exePaths: Vector[String], config: Config, pkgInfo: PackageInfo): Vector[String] = {
+  protected def buildOptions(exePaths: Vector[String], config: Config, @unused pkgInfo: PackageInfo): Vector[String] = {
     var options: Vector[String] = Vector.empty
 
     options ++= exePaths
@@ -33,33 +34,38 @@ trait ViperBackend extends CliEnumConverter.EnumCase {
     if (config.hyperModeOrDefault == Hyper.EnabledExtended) {
       // for `Hyper.Enabled`, we do not use the plugin but a Gobra-internal transformation (SIFLowGuardTransformer).
       // The hyperfuncs plugin builds the product with Viper's SIF plugin (SIFExtendedTransformer), extended with
-      // hyperfuncs; it also verifies every activation.
+      // hyperfuncs; it also verifies every activation. Its options are attached to the program (`withPluginOptions`).
       options ++= Vector("--plugin", "viper.hyperfuncs.HyperfuncsPlugin")
-      // Gobra's type checker enforces the static rules of hyperfuncs
-      HyperfuncsConfig.checkStaticRules = false
-      HyperfuncsConfig.executions = config.hyperExecutionsOrDefault
-      // since Gobra adds gotos to handle return statements, which might jump out of a loop, we cannot use the default
-      // encoding of gotos in the SIFExtendedTransformer:
-      HyperfuncsConfig.enableGotoLowEventEncoding = true
-      HyperfuncsConfig.enableExperimentalFeatures = config.enableExperimentalHyperFeatures
-      HyperfuncsConfig.enableRel = config.enableExperimentalHyperFeatures
-      // errors of the activity checks of `rel(e, i)` read "active(i)" at the position of the `rel`
-      HyperfuncsConfig.activeConditionInfo = (at, i) =>
-        at.info.getUniqueInfo[viper.gobra.reporting.Source.Verifier.Info]
-          .orElse(viper.gobra.reporting.Source.searchInfo(at)) match {
-          case Some(vi) => vi.copy(origin = viper.gobra.reporting.Source.Origin(vi.origin.pos, s"active($i)"))
-          case None => vpr.NoInfo
-        }
-      // registers a callback to report the encoded Viper program such that we can print it if the user set `--printSIFVpr`:
-      HyperfuncsConfig.transformedProgramCallback = Some(encodedVpr =>
-        config.reporter.report(SIFEncodedViperMessage(
-          config.taskName,
-          config.packageInfoInputMap(pkgInfo).map(_.name),
-          () => encodedVpr)))
     }
 
     options
   }
+}
+
+object ViperBackend {
+  /** The program with the options of the hyperfuncs plugin, if the plugin is used. */
+  def withPluginOptions(program: vpr.Program, config: Config, pkgInfo: PackageInfo): vpr.Program =
+    if (config.hyperModeOrDefault != Hyper.EnabledExtended) program
+    else HyperfuncsConfig.attachTo(program, HyperfuncsConfig(
+      executions = config.hyperExecutionsOrDefault,
+      enableRel = config.enableExperimentalHyperFeatures,
+      sifExperimental = config.enableExperimentalHyperFeatures,
+      // since Gobra adds gotos to handle return statements, which might jump out of a loop, we cannot use the default
+      // encoding of gotos in the SIFExtendedTransformer:
+      sifGotoLowEvent = true,
+      // reports the product, such that it can be printed if the user set `--printSIFVpr`
+      productCallback = Some(encodedVpr =>
+        config.reporter.report(SIFEncodedViperMessage(
+          config.taskName,
+          config.packageInfoInputMap(pkgInfo).map(_.name),
+          () => encodedVpr))),
+      // errors of the activity checks of `rel(e, i)` read "active(i)" at the position of the `rel`
+      activeConditionInfo = (at, i) =>
+        at.info.getUniqueInfo[viper.gobra.reporting.Source.Verifier.Info]
+          .orElse(viper.gobra.reporting.Source.searchInfo(at)) match {
+          case Some(vi) => vi.copy(origin = viper.gobra.reporting.Source.Origin(vi.origin.pos, s"active($i)"))
+          case None => vpr.NoInfo
+        }))
 }
 
 trait SiliconBasedBackend extends ViperBackend {

@@ -12,17 +12,11 @@ import viper.silver.plugin.sif.{SIFExtendedTransformer, SIFLowExp}
 import scala.collection.mutable
 
 /**
-  * The product construction of Viper's information-flow plugin (the "extended" encoding of Eilers, Müller & Hitz,
-  * which supports branches on secrets), as a [[ProductConstruction]] for the encoding of hyperfunctions
-  * ([[HyperfuncEncoding]]). It extends silver's implementation ([[SIFExtendedTransformer]]) and overrides it only where
-  * the semantics of hyperfunctions differs:
-  *
-  *  - the activation of a method's executions is the SIF plugin's activation condition (`p1`, `p2`), including
-  *    executions that returned or left a loop early;
-  *  - relational atoms are evaluated, like unary ones, in each active execution (Viper's plugin evaluated them only
-  *    where both executions are active), so `!low(x)` is false where only one execution is active;
-  *  - execution 0 reads the original variables, fields and predicates, execution 1 their copies (`translatePrime`),
-  *    so hyperfunctions that read the heap may be recursive.
+  * The product of Viper's information-flow (SIF) plugin, which supports branches on secrets, as a
+  * [[ProductConstruction]]. It relates two executions. It overrides the SIF plugin only where hyperfunctions need it:
+  *  - The activation is the SIF plugin's activation condition (`p1`, `p2`).
+  *  - Relational atoms are evaluated in each active execution, like unary ones. (The SIF plugin evaluates them only
+  *    where both executions are active, so there `!low(x)` holds vacuously where one execution is inactive.)
   */
 class ExtendedProduct extends SIFExtendedTransformer with ProductConstruction {
 
@@ -32,10 +26,12 @@ class ExtendedProduct extends SIFExtendedTransformer with ProductConstruction {
 
   private def isOwnRelational(e: Node): Boolean = encoding.isOwnRelational(e)
 
-  /** Translates the program `p` (prepared by [[HyperfuncsPreprocessing]]) into a product program. */
-  def transformProgram(p: Program, execParameters: Map[String, Set[Int]]): Program = {
+  /** The product of `p`, which [[HyperfuncsPreprocessing]] prepared. */
+  def transformProgram(p: Program, execParameters: Map[String, Set[Int]], config: HyperfuncsConfig): Program = {
     hyperFunctions = p.functions.filter(f => HyperfuncsAnnotations.isHyperfunction(f.info)).map(f => f.name -> f).toMap
-    encoding = new HyperfuncEncoding(this, hyperFunctions.keySet, execParameters, new Multiplicity(p, hyperFunctions.keySet))
+    val multiplicity = new Multiplicity(p, hyperFunctions.keySet)
+    encoding = new HyperfuncEncoding(this, multiplicity, execParameters, config, NameTransformer.getUnusedName,
+      reportError)
     transform(p, enableTiming = false)
   }
 
@@ -49,7 +45,9 @@ class ExtendedProduct extends SIFExtendedTransformer with ProductConstruction {
   override def lowComparison(l: SIFLowExp, i: Int, j: Int, act: Seq[Exp]): Exp =
     translateSIFLowExpComparison(l, act(0), act(1))
 
-  override def withParameterCopies[T](params: Seq[LocalVarDecl])(body: Seq[Seq[LocalVarDecl]] => T): T = {
+  // variables other than the copied parameters are not renamed, so `oneValue` needs no handling
+  override def inDefinition[T](params: Seq[LocalVarDecl], oneValue: Seq[String])
+                              (body: Seq[Seq[LocalVarDecl]] => T): T = {
     val primedBefore = primedNames.clone()
     val primed = params.map { a =>
       val newName = NameTransformer.getUnusedName(a.name)
@@ -63,16 +61,12 @@ class ExtendedProduct extends SIFExtendedTransformer with ProductConstruction {
     }
   }
 
-  override def freshName(base: String): String = NameTransformer.getUnusedName(base)
-
-  // `reportError` is the SIF plugin's
-
   //////////////////////////////// Integration with the SIF plugin ////////////////////////////////
 
   /**
-    * The SIF plugin's translation, with hyperfunctions replaced by abstract stubs, which are translated afterwards (the
-    * SIF plugin rejects relational assertions in functions, and the translation of a hyperfunction needs the names of
-    * the copies of fields and predicates for execution 1, which the SIF plugin creates).
+    * The SIF plugin's translation, with hyperfunctions translated afterwards:
+    *  - the SIF plugin rejects relational assertions in functions, so it sees abstract stubs;
+    *  - a hyperfunction needs the names of execution 1's fields and predicates, which the SIF plugin creates.
     */
   override def transform(p: Program, enableTiming: Boolean): Program = {
     val stubs = p.functions.map(f =>
@@ -93,17 +87,15 @@ class ExtendedProduct extends SIFExtendedTransformer with ProductConstruction {
 
   override def isDirectlyUnary(e: Exp): Boolean = super.isDirectlyUnary(e) && !e.exists(isOwnRelational)
 
-  // A relational atom is evaluated in each active execution, like a unary one: `rel(e, i)` is defined only if
-  // execution i is active, and `low` relates the active executions.
+  // relational atoms are evaluated in each active execution, like unary ones
   override def translateSIFExp1(e: Exp, p1: Exp, p2: Exp): Exp = translateNormal(e, p1, p2)
   override def translateSIFExp2(e: Exp, p1: Exp, p2: Exp): Exp = translatePrime(e, p1, p2)
 
   private var holeCounter = 0
 
   /**
-    * Translates the hyperfunction constructs in `e` first ([[HyperfuncEncoding.translateOwn]]) and the rest with the
-    * SIF plugin's `base` translation. The already translated parts are hidden from `base` as leaves ([[HFHole]]), since
-    * `base` would otherwise translate them again (e.g., rename the fields of execution 1 a second time).
+    * Translates the hyperfunction constructs in `e` with the encoding, and the rest with `base`.
+    * The translated parts are hidden from `base` as [[HFHole]]s, so that `base` does not translate them again.
     */
   private def withOwn[T <: Exp](e: T, p1: Exp, p2: Exp)(base: T => T): T = {
     val table = mutable.HashMap.empty[Int, Exp]

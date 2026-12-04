@@ -9,19 +9,14 @@ package viper.hyperfuncs
 import viper.silver.ast._
 
 /**
-  * The input convention of the plugin for front ends that produce Viper ASTs, as opposed to Viper's
-  * surface syntax:
-  *
-  *  - a hyperfunction is a Viper function with the annotation [[hyperfunctionKey]];
-  *  - its execution parameters, i.e., parameters that denote an execution and are passed once instead of once per
-  *    execution, are listed by position in the annotation [[executionParametersKey]]. Execution identifiers are
-  *    integers, and `rel(e, i)` with such a parameter `i` is already a case distinction over the executions;
-  *  - `active(i)` is a call of an abstract function with the annotation [[activeExecutionKey]] and one integer
-  *    argument;
-  *  - `low(e)`, `rel(e, i)` and `lowEvent` are the SIF plugin's `SIFLowExp`, `SIFRelExp` and `SIFLowEventExp`.
-  *
-  * Viper's surface syntax produces the same form, except for execution identifiers, which have type `Exec` until
-  * [[HyperfuncsPreprocessing]] lowers them to integers.
+  * How front ends that build Viper ASTs mark hyperfunctions:
+  *  - A hyperfunction is a function with the annotation [[hyperfunctionKey]].
+  *  - Its execution parameters are integers, listed by position in the annotation [[executionParametersKey]].
+  *    `rel(e, i)` with such a parameter is already a case distinction over the executions.
+  *  - `active(i)` is a call of an abstract function with the annotation [[activeExecutionKey]].
+  *  - `low`, `rel` and `lowEvent` are the SIF plugin's nodes.
+  *  - Options are attached to the program ([[HyperfuncsConfig]]).
+  * Parsed programs have the same form, except that execution identifiers have type Exec.
   */
 object HyperfuncsAnnotations {
   val hyperfunctionKey: String = "hyperFunc"
@@ -41,7 +36,7 @@ object HyperfuncsAnnotations {
 
   def isActiveExecution(info: Info): Boolean = hasKey(info, activeExecutionKey)
 
-  /** Removes the annotations of this convention, which are meaningless after the product construction. */
+  /** Removes the annotations of this convention. They mean nothing in the product. */
   def withoutHyperfunctionAnnotations(info: Info): Info = info match {
     case a: AnnotationInfo =>
       val remaining = a.values - hyperfunctionKey - surfaceHyperfunctionKey - executionParametersKey

@@ -5,10 +5,13 @@ package casesplit01
 
 // ##(--hyperMode on)
 
-// Relational case splits: a postcondition `P ==> Q` whose premise P depends only on the arguments holds vacuously
-// for executions that do not satisfy P. The low-guard encoding therefore verifies such methods with a case split on
-// P: executions satisfying P are verified as a product (where the branch conditions must be low), all others only
-// need unary correctness.
+// Relational case splits, a feature of the low-guard encoding (`--hyperMode on`). Without them, every branch
+// condition must be low, so `Abs` and `Sign` below are rejected.
+//
+// A postcondition `P ==> Q` whose premise P depends only on the arguments holds vacuously for executions that do not
+// satisfy P. The encoding therefore splits on P:
+//  - executions satisfying P are verified as a product, where branch conditions must be low;
+//  - all others need only unary correctness.
 
 // The branch condition depends on the input, which is not low in general. It is low whenever the premise of the
 // postcondition holds.

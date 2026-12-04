@@ -37,7 +37,8 @@ object Translator {
     val programTranslator = new ProgramsImpl()
     val task = programTranslator.translate(program)(translationConfig)
 
-    // for hyper mode `EnabledExtended`, we use Viper's SIF plugin instead
+    // for hyper mode `EnabledExtended`, the product is constructed inside Viper by the hyperfuncs plugin
+    // (see `ViperBackend.buildOptions`)
     val sifTransformer =
       if (config.hyperModeOrDefault == Hyper.EnabledExtended) Seq.empty
       else Seq(new SIFLowGuardTransformerImpl(config))

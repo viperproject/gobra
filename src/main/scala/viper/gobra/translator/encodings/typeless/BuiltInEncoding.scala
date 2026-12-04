@@ -16,6 +16,7 @@ import viper.gobra.translator.Names
 import viper.gobra.translator.encodings.combinators.Encoding
 import viper.gobra.translator.context.Context
 import viper.gobra.translator.util.ViperWriter.MemberWriter
+import viper.gobra.translator.util.VprInfo
 import viper.gobra.translator.util.PrimitiveGenerator
 import viper.gobra.util.Computation
 import viper.gobra.util.Violation.violation
@@ -216,7 +217,7 @@ class BuiltInEncoding extends Encoding {
         val pres: Vector[in.Assertion] = Vector(
           in.Access(isChannelInst, in.WildcardPerm(src))(src),
         )
-        in.PureMethod(recvParam, x.name, Vector.empty, Vector(kParam), pres, Vector.empty, Vector.empty, Vector.empty, None, false)(src)
+        in.PureMethod(recvParam, x.name, Vector.empty, Vector(kParam), pres, Vector.empty, Vector.empty, Vector.empty, None, false, isHyper = false)(src)
 
       case (tag: ChannelInvariantMethodTag, recv: in.ChannelT) =>
         /**
@@ -242,7 +243,7 @@ class BuiltInEncoding extends Encoding {
         val pres: Vector[in.Assertion] = Vector(
           in.Access(chanPredicate, in.WildcardPerm(src))(src)
         )
-        in.PureMethod(recvParam, x.name, Vector.empty, Vector(resParam), pres, Vector.empty, Vector.empty, Vector.empty, None, false)(src)
+        in.PureMethod(recvParam, x.name, Vector.empty, Vector(resParam), pres, Vector.empty, Vector.empty, Vector.empty, None, false, isHyper = false)(src)
 
       case (InitChannelMethodTag, recv: in.ChannelT) =>
         /**
@@ -385,6 +386,22 @@ class BuiltInEncoding extends Encoding {
       )
 
     (x.tag, x.argsT) match {
+      case (ActiveFunctionTag, _) =>
+        // `active(i)`, encoded as an abstract function marked with an annotation. The low-guard encoding replaces
+        // calls by `true`, and the extended encoding by the activation condition of execution `i`.
+        val params = Vector(in.Parameter.In("exec", in.IntT(Addressability.Exclusive))(src))
+        val out = Vector(in.Parameter.Out("res", in.BoolT(Addressability.Exclusive))(src))
+        in.PureFunction(
+          x.name,
+          params,
+          out,
+          Vector.empty,
+          Vector.empty,
+          Vector(in.NonItfTupleTerminationMeasure(Vector.empty, None)(src)),
+          Vector(viper.gobra.util.BackendAnnotation(VprInfo.activeExecutionAnnotationKey, Vector.empty)),
+          None,
+          false, isHyper = false
+        )(src)
       case (InvariantFunctionTag, _) =>
         val params = Vector(
           in.Parameter.In("arg", in.PredT(Vector.empty, Addressability.Exclusive))(src)
@@ -401,7 +418,7 @@ class BuiltInEncoding extends Encoding {
           Vector(in.NonItfTupleTerminationMeasure(Vector.empty, None)(src)),
           Vector.empty,
           None,
-          false
+          false, isHyper = false
         )(src)
       case (CloseFunctionTag, Vector(channelT, dividendT, divisorT /* permissionAmountT */, predicateT)) =>
         /**

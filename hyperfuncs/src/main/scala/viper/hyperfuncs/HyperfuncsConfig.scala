@@ -9,41 +9,37 @@ package viper.hyperfuncs
 import viper.silver.ast.{Info, Infoed, NoInfo, Node, Positioned, Program}
 
 /**
-  * Configuration of the plugin. Viper instantiates the plugin itself, so front ends that run Viper in the same process
-  * configure it here before verification. As for the SIF plugin's own configuration, the settings are
-  * global: they apply to all programs verified until they are changed.
+  * The options of the plugin.
+  *
+  * Viper creates the plugin itself, so a front end cannot pass options to its constructor. Instead, the front end
+  * attaches the options to the program's `info` ([[HyperfuncsConfig.attachTo]]). Programs without options use the
+  * defaults.
+  *
+  * @param executions          the number k of executions, numbered `0 … k-1`. [[ExtendedProduct]] supports only 2.
+  * @param enableRel           whether `rel` may be used.
+  * @param sifExperimental     the SIF plugin's `enableExperimentalFeatures`.
+  * @param sifGotoLowEvent     the SIF plugin's `enableGotoLowEventEncoding`.
+  * @param productCallback     receives the product program, e.g., to print it.
+  * @param activeConditionInfo the info of the check `active(i)` before a read `rel(e, i)`, so that the front end can
+  *                            map a failure back to its source. The default reports "Assertion active(i) might not
+  *                            hold" at the `rel`.
   */
+case class HyperfuncsConfig(executions: Int = 2,
+                            enableRel: Boolean = true,
+                            sifExperimental: Boolean = false,
+                            sifGotoLowEvent: Boolean = false,
+                            productCallback: Option[Program => Unit] = None,
+                            activeConditionInfo: (Node with Infoed with Positioned, Int) => Info = (_, _) => NoInfo)
+  extends Info {
+  override def comment: Seq[String] = Seq.empty
+  override def isCached: Boolean = false
+}
+
 object HyperfuncsConfig {
-  /**
-    * The number k of executions that relational assertions relate; executions are numbered `0`, …, `k-1`. The product
-    * construction of this plugin ([[ExtendedProduct]]) relates two executions and rejects other values.
-    */
-  var executions: Int = 2
+  /** The options attached to `p`, or the defaults. */
+  def of(p: Program): HyperfuncsConfig = p.info.getUniqueInfo[HyperfuncsConfig].getOrElse(HyperfuncsConfig())
 
-  /**
-    * Whether the plugin checks the static rules of hyperfunctions ([[HyperfuncsChecks]]). Front ends that enforce
-    * these rules on their own language (e.g., in their type checker) turn it off, since their generated Viper code
-    * need not satisfy them literally.
-    */
-  var checkStaticRules: Boolean = true
-
-  /** Whether `rel` may be used. */
-  var enableRel: Boolean = true
-
-  /** The SIF plugin's experimental features (see `SIFExtendedTransformer.Config`). */
-  var enableExperimentalFeatures: Boolean = false
-
-  /** The SIF plugin's encoding of `goto`s that keeps them (see `SIFExtendedTransformer.Config`). */
-  var enableGotoLowEventEncoding: Boolean = false
-
-  /** Called with each product program, e.g., to print it. */
-  var transformedProgramCallback: Option[Program => Unit] =
-    sys.env.get("HYPERFUNCS_PRINT_PRODUCT").map(_ => (p: Program) => println(p))
-
-  /**
-    * The info of the assertion `active(i)` that guards the read `at` of execution `i` (`rel(e, i)`), such that the
-    * front end can map a failure of this assertion back to its source. By default, the plugin reports such a failure
-    * as "Assertion active(i) might not hold" at the position of `at`.
-    */
-  var activeConditionInfo: (Node with Infoed with Positioned, Int) => Info = (_, _) => NoInfo
+  /** `p` with the options `config`. */
+  def attachTo(p: Program, config: HyperfuncsConfig): Program =
+    p.copy()(p.pos, viper.silver.ast.MakeInfoPair(config, p.info), p.errT)
 }

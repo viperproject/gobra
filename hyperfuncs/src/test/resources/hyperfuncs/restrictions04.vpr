@@ -66,3 +66,14 @@ hyperfunction LowSeq(s: Seq[Int]): Bool
     //:: ExpectedOutput(consistency.error)
     forall i: Int :: 0 <= i && i < |s| ==> low(s[i])
 }
+
+// Calls of functions have a value per execution, like heap reads, also with arguments of one value.
+function bound(n: Int): Int { n }
+
+method functionCall()
+  //:: ExpectedOutput(consistency.error)
+  requires forall i: Int :: 0 <= i && i < bound(3) ==> low(i)
+
+method functionCallOk()
+  requires active(0)
+  requires forall i: Int :: 0 <= i && i < rel(bound(3), 0) ==> low(i)

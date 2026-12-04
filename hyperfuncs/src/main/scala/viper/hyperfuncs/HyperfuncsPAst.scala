@@ -13,9 +13,9 @@ import viper.silver.plugin.sif.SIFRelExp
 case object PActiveKeyword extends PKw("active") with PKeywordLang
 
 private object PExecIndex {
-  /** Executions are numbered `0`, …, `k-1`. */
+  /** Executions are numbered `0 … k-1`. Parsed programs use the default k. */
   def checkLiteral(i: BigInt): Option[String] = {
-    val k = HyperfuncsConfig.executions
+    val k = HyperfuncsConfig().executions
     if (0 <= i && i < k) None else Some(s"executions are numbered from 0 to ${k - 1}, but $i was given.")
   }
 
@@ -24,10 +24,7 @@ private object PExecIndex {
     case _ => false
   }
 
-  /**
-    * Checks an execution index: an integer literal `0`, …, `k-1` (see [[HyperfuncsConfig.executions]]) or an expression
-    * of type Exec.
-    */
+  /** Checks an execution index: a literal `0 … k-1`, or an expression of type Exec. */
   def check(idx: PExp, t: TypeChecker, what: String): Option[String] = idx match {
     case PIntLit(i) => checkLiteral(i).map(m => s"The execution of $what is out of range: $m")
     case _ =>
@@ -87,11 +84,7 @@ case class PHFActiveExp(idx: PExp)(val pos: (Position, Position) = (NoPosition, 
   override def translateExp(t: Translator): Exp = HFActiveExp(PExecIndex.translate(idx, t))(t.liftPos(this))
 }
 
-/**
-  * An integer literal passed for a hyperfunction parameter of type Exec. The plugin replaces such literals before
-  * name resolution, see [[HyperfuncsPlugin.beforeResolve]]. `execType` is a type node `Exec`, resolved by the name
-  * analysis like any other type.
-  */
+/** A literal passed for an Exec parameter. Created by [[HyperfuncsPlugin.beforeResolve]]. */
 case class PHFExecLit(lit: PIntLit, execType: PDomainType)(val pos: (Position, Position) = (NoPosition, NoPosition))
   extends PExtender with PExp {
   override def typeSubstitutions: collection.Seq[PTypeSubstitution] = Seq(PTypeSubstitution.id)

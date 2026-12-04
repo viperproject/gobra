@@ -12,7 +12,7 @@ import viper.gobra.reporting.Source
 import viper.gobra.translator.transformers.ViperTransformer
 import viper.gobra.translator.util.VprInfo
 import viper.gobra.util.Violation
-import viper.hyperfuncs.{HyperfuncEncoding, Multiplicity, ProductConstruction}
+import viper.hyperfuncs.{HyperfuncEncoding, HyperfuncsConfig, Multiplicity, ProductConstruction}
 import viper.silver.ast._
 import viper.silver.ast.utility.{Expressions, Simplifier}
 import viper.silver.plugin.standard.predicateinstance.PredicateInstance
@@ -44,7 +44,10 @@ trait SIFLowGuardTransformer extends ProductConstruction {
     val noDups = noDuplicates(p)
     val ctx = newContext(relPreds, noDups, onlyMajor, noMinor, hyperFuncs, Set.empty, executions)
     val hyperFuncNames = p.functions.map(_.name).filter(hyperFuncs).toSet
-    encoding = new HyperfuncEncoding(this, hyperFuncNames, hyperFuncExecParams, new Multiplicity(p, hyperFuncNames))
+    // every execution is always active, so the encoding creates no names and reports no errors
+    encoding = new HyperfuncEncoding(this, new Multiplicity(p, hyperFuncNames), hyperFuncExecParams, HyperfuncsConfig(),
+      name => Violation.violation(s"The lockstep product does not create names ($name)"),
+      error => Violation.violation(error.readableMessage))
 
     val splits = caseSplitPremises(p, ctx)
     val unary = unaryMethods(p, ctx) -- splits.keySet
@@ -1137,19 +1140,14 @@ trait SIFLowGuardTransformer extends ProductConstruction {
 
   override def executions: Int = currentCtx.runs.size
   override def activationIsTrivial: Boolean = true
-  override def relIsExperimental: Boolean = false
   override def inExecution(e: Exp, i: Int, act: Seq[Exp]): Exp = runWithRelational(e, currentCtx, currentCtx.runs(i))
-  override def isRelational(e: Exp): Boolean = isRelational(e, currentCtx)
   override def lowComparison(l: SIFLowExp, i: Int, j: Int, act: Seq[Exp]): Exp =
     EqCmp(runExp(l.exp, currentCtx.runs(i)), runExp(l.exp, currentCtx.runs(j)))(l.pos, l.info, l.errT)
-  override def withParameterCopies[T](params: Seq[LocalVarDecl])(body: Seq[Seq[LocalVarDecl]] => T): T =
-    body(currentCtx.runs.map(r => params.map(runLocalVarDecl(_, r))))
-  override def withRigidVariables[T](names: Seq[String])(body: => T): T =
-    withCtx(currentCtx.withRigidVariables(names))(body)
-  override def definitionAssertion(e: Exp, act: Seq[Exp], rigid: Set[String]): Option[Exp] = Some(assertion(e, currentCtx))
-  override def definitionValue(e: Exp, act: Seq[Exp], rigid: Set[String]): Option[Exp] = Some(relationalExp(e, currentCtx))
-  override def freshName(base: String): String = Violation.violation(s"The lockstep product does not create names ($base)")
-  override def reportError(error: AbstractError): Unit = Violation.violation(error.readableMessage)
+  override def inDefinition[T](params: Seq[LocalVarDecl], oneValue: Seq[String])
+                              (body: Seq[Seq[LocalVarDecl]] => T): T =
+    withCtx(currentCtx.withRigidVariables(oneValue))(body(currentCtx.runs.map(r => params.map(runLocalVarDecl(_, r)))))
+  override def definitionAssertion(e: Exp): Option[Exp] = Some(assertion(e, currentCtx))
+  override def definitionValue(e: Exp): Option[Exp] = Some(relationalExp(e, currentCtx))
 }
 
 trait Context {

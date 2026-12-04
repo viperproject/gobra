@@ -11,11 +11,7 @@ import viper.silver.ast.pretty.FastPrettyPrinter.{ContOps, parens, show, text}
 import viper.silver.ast.pretty.PrettyPrintPrimitives
 import viper.silver.verifier.{ConsistencyError, Failure, VerificationResult}
 
-/**
-  * AST nodes that the hyperfunctions plugin adds to the ones of Viper's information-flow plugin
-  * ([[viper.silver.plugin.sif.SIFLowExp]], [[viper.silver.plugin.sif.SIFLowEventExp]],
-  * [[viper.silver.plugin.sif.SIFRelExp]], which are reused as they are).
-  */
+/** AST nodes of the plugin. `low`, `lowEvent` and `rel` with a literal reuse the SIF plugin's nodes. */
 object HyperfuncsAst {
   /** The name of the type of execution identifiers. */
   val ExecTypeName: String = "Exec"
@@ -40,10 +36,7 @@ case class HFActiveExp(idx: Exp)(val pos: Position = NoPosition, val info: Info 
   override def prettyPrint: PrettyPrintPrimitives#Cont = text("active") <> parens(show(idx))
 }
 
-/**
-  * `rel(e, i)` where `i` is an expression of type Exec (an execution parameter or a variable bound by an execution
-  * quantifier). With an integer literal as index, the plugin uses the SIF plugin's [[viper.silver.plugin.sif.SIFRelExp]].
-  */
+/** `rel(e, i)` where `i` has type Exec. With a literal `i`, the SIF plugin's `SIFRelExp` is used. */
 case class HFRelExp(exp: Exp, idx: Exp)(val pos: Position = NoPosition, val info: Info = NoInfo, val errT: ErrorTrafo = NoTrafos)
   extends ExtensionExp {
   override def extensionSubnodes: Seq[Node] = Seq(exp, idx)
@@ -53,7 +46,7 @@ case class HFRelExp(exp: Exp, idx: Exp)(val pos: Position = NoPosition, val info
   override def prettyPrint: PrettyPrintPrimitives#Cont = text("rel") <> parens(show(exp) <> text(",") <+> show(idx))
 }
 
-/** An integer literal used as an execution identifier, i.e., as an argument for a hyperfunction parameter of type Exec. */
+/** A literal passed for an Exec parameter of a hyperfunction. */
 case class HFExecLit(n: BigInt)(val pos: Position = NoPosition, val info: Info = NoInfo, val errT: ErrorTrafo = NoTrafos)
   extends ExtensionExp {
   override def extensionSubnodes: Seq[Node] = Seq.empty
@@ -63,10 +56,7 @@ case class HFExecLit(n: BigInt)(val pos: Position = NoPosition, val info: Info =
   override def prettyPrint: PrettyPrintPrimitives#Cont = text(n.toString)
 }
 
-/**
-  * A placeholder used inside [[ExtendedProduct]]: an already translated expression that the SIF plugin's
-  * translation functions must not traverse. It is a leaf; the translated expression is stored outside the AST.
-  */
+/** Used by [[ExtendedProduct]]: stands for an expression that is already translated. */
 case class HFHole(id: Int, holeTyp: Type)(val pos: Position = NoPosition, val info: Info = NoInfo, val errT: ErrorTrafo = NoTrafos)
   extends ExtensionExp {
   override def extensionSubnodes: Seq[Node] = Seq.empty

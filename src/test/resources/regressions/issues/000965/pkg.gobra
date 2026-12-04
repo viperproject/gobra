@@ -1,6 +1,8 @@
 // Any copyright is dedicated to the Public Domain.
 // http://creativecommons.org/publicdomain/zero/1.0/
 
+// Imported by 000965-1.gobra and 000965-2.gobra: a hyperfunc declared in another package must still be a hyperfunc
+// for its importers.
 package pkg
 
 // ##(--hyperMode on --experimentalHyperfuncs)
@@ -10,11 +12,13 @@ type Struct struct {
 	y *int
 }
 
+// a hyperfunc method; 000965-1 uses it in a contract, 000965-2 checks that a pure function cannot call it
 decreases
 hyperfunc (s Struct) IsLow() bool {
 	return low(s.x)
 }
 
+// an ordinary pure method: 000965-1 shows that low(s.GetX()) follows from the definition of s.IsLow()
 decreases
 pure func (s Struct) GetX() int {
 	return s.x

@@ -11,48 +11,62 @@ import viper.silver.ast._
 import viper.silver.plugin.sif.{SIFLowEventExp, SIFLowExp, SIFRelExp}
 
 /**
-  * The multiplicity rules of the assertion language: an expression is *rigid* if it has one value for the tuple of
-  * executions, and *unary* if it has one value per execution. Used by the static rules ([[HyperfuncsChecks]]: the body
-  * of a non-boolean hyperfunction must be rigid) and by the encoding ([[HyperfuncEncoding]]: rigid atoms are evaluated
-  * once, unary atoms in each execution).
+  * Which expressions are relational, and which have one value for all executions.
+  *
+  * One rule, used by the static checks and by the encoding:
+  *  - relational constructs (`low`, `rel`, `active`, `lowEvent`, calls of hyperfunctions) have one value;
+  *  - variables have one value per execution, except bound variables and execution identifiers;
+  *  - heap reads, permissions, `old`, and calls of ordinary functions have one value per execution;
+  *  - any other expression (literals, operators, quantifiers) has one value if its subexpressions have. A let-bound
+  *    variable has one value if its bound value has.
+  *
+  * The value of a hyperfunction has one value for all executions. A boolean body may still contain per-execution
+  * atoms: they are lifted, i.e., must hold in each execution. A non-boolean body is not lifted, so it must have one
+  * value.
   *
   * @param hyper the names of the hyperfunctions of `p`
   */
-class Multiplicity(p: Program, hyper: Set[String]) {
+class Multiplicity(p: Program, val hyper: Set[String]) {
 
-  private def isHeapDependentFunction(name: String): Boolean =
-    p.findFunctionOptionally(name).exists(f => f.pres.exists(_.isHeapDependent(p)))
+  /** `low`, `rel`, `active`, `lowEvent`, or a call of a hyperfunction. */
+  def isRelationalConstruct(n: Node): Boolean = n match {
+    case _: SIFLowExp | _: SIFLowEventExp | _: SIFRelExp | _: HFRelExp | _: HFActiveExp => true
+    case f: FuncApp => hyper(f.funcname)
+    case _ => false
+  }
 
-  /** Is `e` rigid, where `rigid` are the names of the rigid variables in scope? */
-  def isRigid(e: Exp, rigid: Set[String]): Boolean = e match {
-    case _: Literal | _: Result => true
-    case _: SIFRelExp | _: HFRelExp | _: SIFLowExp | _: HFActiveExp | _: HFExecLit => true
-    case f: FuncApp if hyper(f.funcname) => true
-    case v: LocalVar => rigid(v.name)
-    case f: FuncApp => !isHeapDependentFunction(f.funcname) && f.args.forall(isRigid(_, rigid))
-    case _: FieldAccess | _: LocationAccess | _: AccessPredicate | _: Old | _: LabelledOld | _: CurrentPerm => false
-    case q: QuantifiedExp => isRigid(q.exp, rigid ++ q.variables.map(_.name))
-    case Let(v, e1, body) => isRigid(body, if (isRigid(e1, rigid)) rigid + v.name else rigid - v.name)
-    case u: Unfolding => isRigid(u.body, rigid)
-    case e => e.subExps.forall(isRigid(_, rigid))
+  /** A relational construct, or a quantifier over executions. */
+  def isRelationalNode(n: Node): Boolean = isRelationalConstruct(n) || (n match {
+    case q: QuantifiedExp => q.variables.exists(v => isExecType(v.typ))
+    case _ => false
+  })
+
+  /** Predicates whose bodies contain relational constructs. */
+  private val relationalPredicates: Set[String] =
+    p.predicates.filter(_.body.exists(_.exists(isRelationalConstruct))).map(_.name).toSet
+
+  /** Does `n` contain a relational construct or an instance of a relational predicate? */
+  def isRelational(n: Node): Boolean = n.exists {
+    case a: PredicateAccess => relationalPredicates(a.predicateName)
+    case x => isRelationalConstruct(x)
   }
 
   /**
-    * The maximal subexpressions of the body `e` of a relational quantifier that may have a different value in each
-    * execution: variables that are not rigid, reads of the heap, permissions, and calls of heap-dependent functions
-    * (see [[HyperfuncsChecks]]). The arguments of `low`, `rel`, and calls of hyperfunctions are evaluated per execution
-    * by definition. Variables of type Exec are rigid; `rigid` are the names of the other rigid variables in scope.
-    * Used before execution identifiers are lowered to integers.
+    * The maximal subexpressions of `e` that may have a different value in each execution.
+    * `oneValue` are the variables with one value for all executions (besides those of type Exec).
     */
-  def perExecutionParts(e: Exp, rigid: Set[String]): Seq[Exp] = e match {
-    case _: Literal | _: Result | _: HFExecLit => Seq.empty
-    case _: SIFRelExp | _: HFRelExp | _: SIFLowExp | _: SIFLowEventExp | _: HFActiveExp => Seq.empty
-    case f: FuncApp if hyper(f.funcname) => Seq.empty
-    case v: LocalVar => if (rigid(v.name) || isExecType(v.typ)) Seq.empty else Seq(v)
-    case f: FuncApp if isHeapDependentFunction(f.funcname) => Seq(f)
-    case _: LocationAccess | _: AccessPredicate | _: Old | _: LabelledOld | _: CurrentPerm | _: ForPerm => Seq(e)
-    case q: QuantifiedExp => perExecutionParts(q.exp, rigid ++ q.variables.map(_.name))
-    case Let(v, e1, body) => perExecutionParts(e1, rigid) ++ perExecutionParts(body, rigid + v.name)
-    case e => e.subExps.flatMap(perExecutionParts(_, rigid))
+  def perExecutionParts(e: Exp, oneValue: Set[String]): Seq[Exp] = e match {
+    case _ if isRelationalConstruct(e) => Seq.empty
+    case v: LocalVar => if (oneValue(v.name) || isExecType(v.typ)) Seq.empty else Seq(v)
+    case _: FuncApp | _: LocationAccess | _: AccessPredicate | _: Old | _: LabelledOld | _: CurrentPerm |
+         _: ForPerm => Seq(e)
+    case u: Unfolding => perExecutionParts(u.body, oneValue)
+    case Let(v, bound, body) =>
+      perExecutionParts(body, if (hasOneValue(bound, oneValue)) oneValue + v.name else oneValue - v.name)
+    case q: QuantifiedExp => perExecutionParts(q.exp, oneValue ++ q.variables.map(_.name))
+    case _ => e.subExps.flatMap(perExecutionParts(_, oneValue))
   }
+
+  /** Does `e` have one value for all executions? */
+  def hasOneValue(e: Exp, oneValue: Set[String]): Boolean = perExecutionParts(e, oneValue).isEmpty
 }

@@ -46,8 +46,7 @@ method statements(x: Int, b: Bool) returns (r: Int)
   assume low(x) ==> low(x + 1)
   inhale low(b)
   exhale low(b)
-  //:: ExpectedOutput(consistency.error)
-  if (low(x)) { r := 1 }
+  if (low(x)) { r := 1 }  // allowed: conditions of if
   //:: ExpectedOutput(consistency.error)
   while (low(r) && r < 10)
     invariant low(r) ==> low(r)  // allowed: loop invariants

@@ -19,23 +19,20 @@ import scala.collection.mutable
 
 /**
   * Hyperfunctions for Viper, on top of Viper's information-flow (SIF) plugin.
-  *
-  * Syntax (in addition to Viper's):
+  * Use it instead of the SIF plugin: `--plugin viper.hyperfuncs.HyperfuncsPlugin`.
   * {{{
-  * hyperfunction H(x: T, i: Exec, ...): R   // a function over the executions; its parameters are unary, its value rigid
-  *   requires P                             // relational assertions
+  * hyperfunction H(x: T, i: Exec, ...): R   // a function over the executions
+  *   requires P
   *   ensures  Q
   * { E }
   *
-  * low(e)            // e agrees in the active executions (SIF plugin)
-  * rel(e, i)         // the value of e in execution i (a literal or an expression of type Exec); defined only if active(i)
-  * active(i)         // execution i is active at the current program point
-  * lowEvent          // all executions reach this point or none does (SIF plugin)
-  * forall i: Exec :: E, exists i: Exec :: E   // quantifiers over the executions
+  * low(e)          // e has the same value in all active executions
+  * rel(e, i)       // e in execution i; defined only if active(i)
+  * active(i)       // execution i is active here
+  * lowEvent        // all executions reach this point, or none does
+  * forall i: Exec :: E, exists i: Exec :: E
   * }}}
-  *
-  * Use it instead of the SIF plugin: `--plugin viper.hyperfuncs.HyperfuncsPlugin`. See README.md for the semantics and
-  * the static rules.
+  * See README.md for the semantics and the static rules.
   */
 class HyperfuncsPlugin(@unused reporter: viper.silver.reporter.Reporter,
                        @unused logger: ch.qos.logback.classic.Logger,
@@ -58,15 +55,14 @@ class HyperfuncsPlugin(@unused reporter: viper.silver.reporter.Reporter,
       ParserExtension.addNewExpAtEnd(active(_))
       ParserExtension.addNewExpAtEnd(lowEvent(_))
     }
-    // A hyperfunction declaration is an ordinary function declaration with the annotation `@hf()`, which Viper's
-    // name analysis, type checking, translation, and the termination plugin treat like any other function. The
-    // replacement has the same length as the keyword, such that source positions are unchanged.
+    // `hyperfunction` becomes `@hf()function`, so Viper checks hyperfunctions like other functions.
+    // Both have the same length, so source positions do not change.
     val declarations = HyperfuncsPlugin.declaration.replaceAllIn(input, m => m.group(1) + HyperfuncsPlugin.annotatedFunction)
-    // the type of execution identifiers; declared once, in the file that is verified
+    // the type Exec, declared once, in the verified file
     if (isImported) declarations else declarations + s"\n\ndomain ${HyperfuncsAst.ExecTypeName} {}\n"
   }
 
-  /** Makes integer literals passed for parameters of type Exec execution identifiers (Viper's surface syntax only). */
+  /** Literals passed for Exec parameters become execution identifiers. */
   override def beforeResolve(input: PProgram): PProgram = {
     val hyper = input.functions.filter(_.annotations.exists(_.key.str == HyperfuncsAnnotations.surfaceHyperfunctionKey))
     val execPositions: Map[String, Set[Int]] = hyper.map(f => f.idndef.name -> f.formalArgs.zipWithIndex.collect {
@@ -91,41 +87,40 @@ class HyperfuncsPlugin(@unused reporter: viper.silver.reporter.Reporter,
     rewrite(input)
   }
 
+  private var config: HyperfuncsConfig = HyperfuncsConfig()
   private var execParams: Map[String, Set[Int]] = Map.empty
 
   /**
-    * Checks the static rules and prepares the program for the termination plugin and the product construction. This
-    * hook runs both for programs parsed by Viper and for Viper ASTs produced by front ends, so the hyperfunctions are
-    * found through their annotations (see [[HyperfuncsAnnotations]]).
+    * Checks the static rules, then prepares the program for the termination plugin and the product.
+    * Runs for parsed programs and for ASTs from front ends, so hyperfunctions are found by their annotations.
     */
   override def beforeMethodFilter(input: Program): Program = {
+    config = HyperfuncsConfig.of(input)
     val normalized = HyperfuncsAnnotations.normalize(input)
     val hyperNames = normalized.functions.filter(f => HyperfuncsAnnotations.isHyperfunction(f.info)).map(_.name).toSet
-    if (HyperfuncsConfig.checkStaticRules) new HyperfuncsChecks(normalized, hyperNames, reportError).check()
+    new HyperfuncsChecks(normalized, hyperNames, reportError).check()
     if (errors.nonEmpty) input
     else {
-      val (prepared, params) = HyperfuncsPreprocessing(normalized, hyperNames)
+      val (prepared, params) = HyperfuncsPreprocessing(normalized, hyperNames, config.executions)
       execParams = params
       prepared
     }
   }
 
-  /** Builds the product program; runs after Viper's default plugins, in particular the termination plugin. */
+  /** Builds the product. Runs after Viper's default plugins, in particular the termination plugin. */
   override def beforeVerify(input: Program): Program = {
     val transformer = new ExtendedProduct
-    if (HyperfuncsConfig.executions != transformer.executions)
+    if (config.executions != transformer.executions)
       reportError(ConsistencyError(s"This product construction relates ${transformer.executions} executions, but " +
-        s"${HyperfuncsConfig.executions} were requested.", NoPosition))
+        s"${config.executions} were requested.", NoPosition))
     transformer.Config.reportError = this.reportError
-    // By default, the SIF plugin assumes at the start of every method that execution 0 is active, which removes the
-    // case where only execution 1 is active as the mirror image of the case where only execution 0 is. This is sound
-    // only for specifications that treat both executions alike (such as `low`). `active(i)` and `rel(e, i)` single
-    // out one execution, so methods must be verified for every activation.
+    // The SIF plugin assumes by default that execution 0 is active at the start of each method. That is sound only
+    // if both executions are treated alike. `active(i)` and `rel(e, i)` single out one, so every activation is verified.
     transformer.Config.optimizeRestrictActVars = false
-    transformer.Config.enableExperimentalFeatures = HyperfuncsConfig.enableExperimentalFeatures
-    transformer.Config.enableGotoLowEventEncoding = HyperfuncsConfig.enableGotoLowEventEncoding
-    transformer.Config.transformedProgramCallback = HyperfuncsConfig.transformedProgramCallback
-    transformer.transformProgram(HyperfuncsPreprocessing.unmark(input), execParams)
+    transformer.Config.enableExperimentalFeatures = config.sifExperimental
+    transformer.Config.enableGotoLowEventEncoding = config.sifGotoLowEvent
+    transformer.Config.transformedProgramCallback = config.productCallback
+    transformer.transformProgram(HyperfuncsPreprocessing.unmark(input), execParams, config)
   }
 }
 

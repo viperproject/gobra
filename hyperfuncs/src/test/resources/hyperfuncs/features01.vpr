@@ -176,3 +176,20 @@ method lowElements(s: Seq[Int])
 {
   assert low(s[0])
 }
+
+// A relational condition of `if` has one value, so all executions take the same branch.
+method relationalIf(t: Int)
+  requires AllActive()
+{
+  if (rel(t, 0) < rel(t, 1)) {
+    //:: ExpectedOutput(assert.failed:assertion.false)
+    assert false
+  }
+}
+
+method lowIf(x: Int) returns (r: Int)
+  ensures low(x) ==> low(r)
+{
+  r := 0
+  if (low(x)) { r := x }
+}

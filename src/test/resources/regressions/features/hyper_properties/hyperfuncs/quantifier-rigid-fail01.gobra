@@ -81,3 +81,20 @@ func hyperfuncMethodCall(s []T) {
 requires exists i int :: i == x && active(i)
 func activeCall(x int) {
 }
+
+// Calls of functions have a value per execution, like heap reads, also with arguments of one value.
+ghost
+decreases
+pure func Bound(n int) int {
+	return n
+}
+
+//:: ExpectedOutput(type_error)
+requires forall i int :: 0 <= i && i < Bound(3) ==> low(i)
+func functionCall() {
+}
+
+// Accepted: the call is inside rel.
+requires forall i int :: 0 <= i && i < rel(Bound(3), 0) ==> low(i)
+func functionCallOk() {
+}

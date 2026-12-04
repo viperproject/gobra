@@ -19,7 +19,7 @@ hyperfunc G(n int) bool {
 requires !G(n)
 decreases n
 hyperfunc LoopsNotCall(n int) bool {
-	//:: ExpectedOutput(function_termination_error)
+	//:: ExpectedOutput(pure_function_termination_error)
 	return LoopsNotCall(n)
 }
 
@@ -27,7 +27,7 @@ hyperfunc LoopsNotCall(n int) bool {
 requires !low(n)
 decreases n
 hyperfunc LoopsNotLow(n int) bool {
-	//:: ExpectedOutput(function_termination_error)
+	//:: ExpectedOutput(pure_function_termination_error)
 	return LoopsNotLow(n)
 }
 
@@ -35,7 +35,7 @@ hyperfunc LoopsNotLow(n int) bool {
 requires G(n) ==> false
 decreases n
 hyperfunc LoopsImplies(n int) bool {
-	//:: ExpectedOutput(function_termination_error)
+	//:: ExpectedOutput(pure_function_termination_error)
 	return LoopsImplies(n)
 }
 
@@ -43,6 +43,6 @@ hyperfunc LoopsImplies(n int) bool {
 requires G(n)
 decreases n
 hyperfunc LoopsPositive(n int) bool {
-	//:: ExpectedOutput(function_termination_error)
+	//:: ExpectedOutput(pure_function_termination_error)
 	return LoopsPositive(n)
 }

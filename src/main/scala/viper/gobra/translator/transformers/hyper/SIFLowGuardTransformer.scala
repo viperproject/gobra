@@ -22,15 +22,19 @@ import scala.annotation.{tailrec, unused}
 
 trait SIFLowGuardTransformer {
 
+  /**
+    * Constructs the product program of two copies of `p`. Relational assertions relate both copies; `rel(e, i)`
+    * refers to the copy `i` (0-based at the Viper level).
+    */
   def program(
                  p: Program,
                  onlyMajor: String => Boolean,
                  noMinor: Boolean,
                ): Program = {
-
     val relPreds = relationalPredicates(p)
     val noDups = noDuplicates(p)
-    val ctx = newContext(relPreds, noDups, onlyMajor, noMinor)
+    val ctx = newContext(relPreds, noDups, onlyMajor, noMinor, Set.empty)
+
 
     val members =
       p.methods.flatMap(method(_, ctx)) ++
@@ -62,8 +66,8 @@ trait SIFLowGuardTransformer {
     } else {
       Vector(
         m.copy(
-          formalArgs = m.formalArgs.map(runLocalVarDecl(_, ctx.major)) ++ m.formalArgs.map(runLocalVarDecl(_, ctx.minor)),
-          formalReturns = m.formalReturns.map(runLocalVarDecl(_, ctx.major)) ++ m.formalReturns.map(runLocalVarDecl(_, ctx.minor)),
+          formalArgs = ctx.runs.flatMap(r => m.formalArgs.map(runLocalVarDecl(_, r))),
+          formalReturns = ctx.runs.flatMap(r => m.formalReturns.map(runLocalVarDecl(_, r))),
           pres = m.pres.map(assertion(_, ctx)),
           posts = m.posts.map(assertion(_, ctx)),
           body = m.body.map(s => toSeqn(statement(s, ctx))),
@@ -75,7 +79,7 @@ trait SIFLowGuardTransformer {
   def function(f: Function, ctx: Context): Vector[Member] = {
     if (ctx.hasNoDuplicates(f.name) || ctx.onlyMajor(f.name)) {
       Vector(runFunction(f, ctx.major))
-    } else Vector(runFunction(f, ctx.major), runFunction(f, ctx.minor))
+    } else ctx.runs.map(runFunction(f, _)).toVector
   }
 
   def runFunction(f: Function, ctx: RunContext): Function = {
@@ -93,32 +97,31 @@ trait SIFLowGuardTransformer {
       Vector(runPredicate(p, ctx.major))
     } else {
 
-      val major = runPredicate(p, ctx.major)
-      val minor = runPredicate(p, ctx.minor)
+      val copies = ctx.runs.map(runPredicate(p, _)).toVector
 
       p.body match {
         case Some(body) if ctx.isRelationalPredicate(p.name) =>
           val args = p.formalArgs.map(_.localVar)
           val relBody = assertionToRelational(body, ctx)
-          val majorAccess = runPredicateAccess(p.name, args, ctx.major)(body.pos, body.info, body.errT)
-          val minorAccess = runPredicateAccess(p.name, args, ctx.minor)(body.pos, body.info, body.errT)
-          val majorAccessPredicate = PredicateAccessPredicate(majorAccess, Some(WildcardPerm()(body.pos, body.info, body.errT)))(body.pos, body.info, body.errT)
-          val minorAccessPredicate = PredicateAccessPredicate(minorAccess, Some(WildcardPerm()(body.pos, body.info, body.errT)))(body.pos, body.info, body.errT)
+          val accessPredicates = ctx.runs.map { r =>
+            val access = runPredicateAccess(p.name, args, r)(body.pos, body.info, body.errT)
+            PredicateAccessPredicate(access, Some(WildcardPerm()(body.pos, body.info, body.errT)))(body.pos, body.info, body.errT)
+          }
 
           val func = Function(
             name = ctx.predicateFunctionName(p.name),
-            formalArgs = p.formalArgs.map(runLocalVarDecl(_, ctx.major)) ++ p.formalArgs.map(runLocalVarDecl(_, ctx.minor)),
+            formalArgs = ctx.runs.flatMap(r => p.formalArgs.map(runLocalVarDecl(_, r))),
             typ = Bool,
-            pres = Seq(majorAccessPredicate, minorAccessPredicate),
+            pres = accessPredicates,
             posts = Seq.empty,
             body = Some(
-              Unfolding(majorAccessPredicate, Unfolding(minorAccessPredicate, relBody)(body.pos, body.info, body.errT))(body.pos, body.info, body.errT)
+              accessPredicates.foldRight(relBody)((acc, b) => Unfolding(acc, b)(body.pos, body.info, body.errT))
             )
           )()
 
-          Vector(major, minor, func)
+          copies :+ func
 
-        case _ => Vector(major, minor)
+        case _ => copies
       }
     }
   }
@@ -134,7 +137,7 @@ trait SIFLowGuardTransformer {
   def field(f: Field, ctx: Context): Vector[Member] = {
     if (ctx.hasNoDuplicates(f.name) || ctx.onlyMajor(f.name)) {
       Vector(runField(f, ctx.major))
-    } else Vector(runField(f, ctx.major), runField(f, ctx.minor))
+    } else ctx.runs.map(runField(f, _)).toVector
   }
 
   def runField(f: Field, ctx: RunContext): Field = {
@@ -148,7 +151,7 @@ trait SIFLowGuardTransformer {
         case (v: UnnamedLocalVarDecl, idx) => LocalVarDecl(s"""v$idx""", v.typ)(v.pos, v.info, v.errT)
       }
 
-      val newFormalArgs = formalArgs.map(runLocalVarDecl(_, ctx.major)) ++ formalArgs.map(runLocalVarDecl(_, ctx.minor))
+      val newFormalArgs = ctx.runs.flatMap(r => formalArgs.map(runLocalVarDecl(_, r)))
       DomainFunc(ctx.predicateFunctionName(f.name), newFormalArgs, Bool)(f.pos,f.info,d.name,f.errT)
     }
 
@@ -173,16 +176,18 @@ trait SIFLowGuardTransformer {
   }
 
   def isRelational(e: Exp, ctx: Context): Boolean = {
-    e.exists {
-      case _: SIFLowExp => true
-      case _: SIFRelExp => true
-      case f: DomainFuncApp => isRelationalTrigger(f.funcname)
-      case p: PredicateAccess => ctx.isRelationalPredicate(p.predicateName)
-      case _ => false
+    def go(n: Node): Boolean = n match {
+      case _: SIFLowExp | _: SIFRelExp => true
+      case f: DomainFuncApp if isRelationalTrigger(f.funcname) => true
+      case p: PredicateAccess if ctx.isRelationalPredicate(p.predicateName) => true
+      // Unfolding a relational predicate around a unary expression gives a value per execution: each execution
+      // unfolds its own instance of the predicate.
+      case u: Unfolding => u.acc.loc.args.exists(go) || u.acc.perm.exists(go) || go(u.body)
+      case _ => n.subnodes.exists(go)
     }
+    go(e)
   }
 
-  // TODO (joao): do sth similar for functions
   def relationalPredicates(p: Program): String => Boolean = {
     val (directlyRelationalPredicates, other) = p.predicates.partition(_.body.exists(directlyRelational))
 
@@ -204,103 +209,195 @@ trait SIFLowGuardTransformer {
 
 
   def assertion(e: Exp, ctx: Context): Exp = {
-    def positiveUnary(e: Exp): Exp = {
+    def positiveUnary(e: Exp, ctx: Context): Exp = {
       e match {
         case d: DecreasesClause =>
           d match {
             case t: DecreasesTuple =>
-              val tupleMajor = t.tupleExpressions.map(runExp(_, ctx.major))
-              val tupleMinor = t.tupleExpressions.map(runExp(_, ctx.minor))
-              val condMajor = t.condition.map(runExp(_, ctx.major))
-              val condMinor = t.condition.map(runExp(_, ctx.minor))
-              val newTuple = tupleMajor ++ tupleMinor
-              val newCond = for {
-                c1 <- condMajor
-                c2 <- condMinor
-              } yield Or(c1, c2)(c1.pos, c1.info, c1.errT)
+              // the measures of all executions are compared lexicographically
+              val newTuple = ctx.runs.flatMap(r => t.tupleExpressions.map(runExp(_, r)))
+              val newCond = t.condition.map(c => disjunction(ctx.runs.map(runExp(c, _)))(c.pos, c.info, c.errT))
               DecreasesTuple(newTuple, newCond)(d.pos, d.info, d.errT)
             case w: DecreasesWildcard =>
-              val condMajor = w.condition.map(runExp(_, ctx.major))
-              val condMinor = w.condition.map(runExp(_, ctx.minor))
-              val newCond = for {
-                c1 <- condMajor
-                c2 <- condMinor
-              } yield Or(c1, c2)(c1.pos, c1.info, c1.errT)
+              val newCond = w.condition.map(c => disjunction(ctx.runs.map(runExp(c, _)))(c.pos, c.info, c.errT))
               DecreasesWildcard(newCond)(d.pos, d.info, d.errT)
             case d => d
           }
         case _ =>
-          And(runExp(e, ctx.major), runExp(e, ctx.minor))(e.pos, e.info, e.errT)
+          conjunction(ctx.runs.map(runExp(e, _)))(e.pos, e.info, e.errT)
       }
     }
     assertionWithPositiveUnary(e, ctx, positiveUnary)
   }
 
-  def assertionWithPositiveUnary(e: Exp, ctx: Context, positiveUnary: Exp => Exp): Exp = {
-    def negativeUnary(e: Exp): Exp = And(runExp(e, ctx.major), runExp(e, ctx.minor))(e.pos, e.info, e.errT)
+  def assertionWithPositiveUnary(e: Exp, ctx: Context, positiveUnary: (Exp, Context) => Exp): Exp =
+    Simplifier.simplify(relationalAssertion(e, ctx, isPositive = true, positiveUnary))
 
-    def go(e: Exp, isPositive: Boolean): Exp = {
-      e match {
-        case e: Exp if !isRelational(e, ctx) =>
-          if (isPositive) positiveUnary(e) else negativeUnary(e)
+  /**
+    * Translates a relational assertion, i.e., an assertion that may contain `low`, `rel`, and relational predicates.
+    * Maximal non-relational subexpressions are lifted to hold in all executions.
+    * Variables bound by quantifiers with a relational body are rigid, i.e., they denote the same value in all
+    * executions. For instance, `forall i :: low(s[i])` states that `s` agrees element-wise in all executions.
+    */
+  def relationalAssertion(e: Exp, ctx: Context, isPositive: Boolean, positiveUnary: (Exp, Context) => Exp): Exp = {
+    def negativeUnary(e: Exp): Exp = conjunction(ctx.runs.map(runExp(e, _)))(e.pos, e.info, e.errT)
+    def go(e: Exp, isPositive: Boolean): Exp = relationalAssertion(e, ctx, isPositive, positiveUnary)
 
-        case l: SIFLowExp => comparison(l, ctx)
-        case l: SIFLowEventExp => TrueLit()(l.pos, l.info, l.errT)
-        case SIFRelExp(e, lit) if lit.i == 0 => runExp(e, ctx.major)
-        case SIFRelExp(e, lit) if lit.i == 1 => runExp(e, ctx.minor)
+    e match {
+      case e: Exp if !isRelational(e, ctx) =>
+        if (isPositive) positiveUnary(e, ctx) else negativeUnary(e)
 
-        case a: DomainFuncApp =>
-          assert(isRelationalTrigger(a.funcname), s"Expected relational trigger, but got $a.")
-          a.copy(
-            funcname = ctx.predicateFunctionName(a.funcname),
-            args = a.args.map(runExp(_, ctx.major)) ++ a.args.map(runExp(_, ctx.minor)),
-          )(a.pos, a.info, a.typ, a.domainName, a.errT)
+      case l: SIFLowExp => comparison(l, ctx)
+      case l: SIFLowEventExp => TrueLit()(l.pos, l.info, l.errT)
+      case r: SIFRelExp => relationalExp(r, ctx)
 
-        case p: PredicateAccess =>
-          assert(isPositive)
-          And(positiveUnary(p), predicateAccess(p.predicateName, p.args, ctx)(p.pos, p.info, p.errT))(p.pos, p.info, p.errT)
-        case p: PredicateAccessPredicate =>
-          assert(isPositive)
-          And(positiveUnary(p), predicateAccess(p.loc.predicateName, p.loc.args, ctx)(p.pos, p.info, p.errT))(p.pos, p.info, p.errT)
+      case l: Let => relationalLet(l, ctx, (body, c) => relationalAssertion(body, c, isPositive, positiveUnary))
 
-        case f: Forall =>
-          Forall(
-            variables = f.variables.map(runLocalVarDecl(_, ctx.major)) ++ f.variables.map(runLocalVarDecl(_, ctx.minor)),
-            triggers = f.triggers.flatMap(trigger(_, ctx)),
-            exp = go(f.exp, isPositive),
-          )(f.pos, f.info, f.errT).autoTrigger
+      case a: DomainFuncApp =>
+        assert(isRelationalTrigger(a.funcname), s"Expected relational trigger, but got $a.")
+        a.copy(
+          funcname = ctx.predicateFunctionName(a.funcname),
+          args = ctx.runs.flatMap(r => a.args.map(runExp(_, r))),
+        )(a.pos, a.info, a.typ, a.domainName, a.errT)
 
-        case a: And => And(go(a.left, isPositive), go(a.right, isPositive))(a.pos, a.info, a.errT)
-        case i: Implies => Implies(go(i.left, !isPositive), go(i.right, isPositive))(i.pos, i.info, i.errT)
-        case c: CondExp => CondExp(go(c.cond, !isPositive), go(c.thn, isPositive), go(c.els, isPositive))(c.pos, c.info, c.errT)
-        case e: EqCmp => EqCmp(go(e.left, isPositive), go(e.right, isPositive))(e.pos, e.info, e.errT)
+      case p: PredicateAccess =>
+        assert(isPositive)
+        And(positiveUnary(p, ctx), predicateAccess(p.predicateName, p.args, ctx)(p.pos, p.info, p.errT))(p.pos, p.info, p.errT)
+      case p: PredicateAccessPredicate =>
+        assert(isPositive)
+        And(positiveUnary(p, ctx), predicateAccess(p.loc.predicateName, p.loc.args, ctx)(p.pos, p.info, p.errT))(p.pos, p.info, p.errT)
 
-        case u: Unfolding =>
-          Unfolding(runExp(u.acc, ctx.major).asInstanceOf[PredicateAccessPredicate],
-            Unfolding(runExp(u.acc, ctx.minor).asInstanceOf[PredicateAccessPredicate], go(u.body, isPositive))(u.pos, u.info, u.errT)
-          )(u.pos, u.info, u.errT)
+      case f: Forall =>
+        val rigidCtx = ctx.withRigidVariables(f.variables.map(_.name))
+        Forall(
+          variables = f.variables,
+          triggers = f.triggers.flatMap(trigger(_, rigidCtx)),
+          exp = relationalAssertion(f.exp, rigidCtx, isPositive, positiveUnary),
+        )(f.pos, f.info, f.errT).autoTrigger
 
-        case e => throw new IllegalArgumentException(
-          s"Encountered unexpected node during product-program transformation of assertions: $e"
-        )
-      }
+      case f: Exists =>
+        val rigidCtx = ctx.withRigidVariables(f.variables.map(_.name))
+        Exists(
+          variables = f.variables,
+          triggers = f.triggers.flatMap(trigger(_, rigidCtx)),
+          exp = relationalAssertion(f.exp, rigidCtx, isPositive, positiveUnary),
+        )(f.pos, f.info, f.errT).autoTrigger
+
+      case a: And => And(go(a.left, isPositive), go(a.right, isPositive))(a.pos, a.info, a.errT)
+      case i: Implies => Implies(go(i.left, !isPositive), go(i.right, isPositive))(i.pos, i.info, i.errT)
+      // A non-relational disjunct is a premise for the other one: `a || b` is `!a ==> b`. Translating it on its own in
+      // a positive position may weaken it to `true` (see `positiveUnary`), which would drop the other disjunct.
+      case o: Or if !isRelational(o.left, ctx) =>
+        go(Implies(Not(o.left)(o.left.pos, o.left.info, o.left.errT), o.right)(o.pos, o.info, o.errT), isPositive)
+      case o: Or if !isRelational(o.right, ctx) =>
+        go(Implies(Not(o.right)(o.right.pos, o.right.info, o.right.errT), o.left)(o.pos, o.info, o.errT), isPositive)
+      case c: CondExp => CondExp(go(c.cond, !isPositive), go(c.thn, isPositive), go(c.els, isPositive))(c.pos, c.info, c.errT)
+
+      case u: Unfolding =>
+        ctx.runs.foldRight(go(u.body, isPositive)) { (r, body) =>
+          Unfolding(runExp(u.acc, r).asInstanceOf[PredicateAccessPredicate], body)(u.pos, u.info, u.errT)
+        }
+
+      case _: AccessPredicate | _: MagicWand => throw new IllegalArgumentException(
+        s"Encountered unexpected node during product-program transformation of assertions: $e"
+      )
+
+      // All other boolean operators (e.g., `!`, `||`, comparisons). If their non-boolean operands denote the same value
+      // in all executions (e.g., `rel(x, 0) < rel(x, 1)`), the operator is applied once. Otherwise, the expression
+      // mixes relational and per-execution values (e.g., `rel(j, 1) < i`): it is evaluated in each execution, with
+      // the relational subexpressions shared, and lifted to hold in all executions.
+      case e if nonBooleanOperands(e).forall(isSingleValued(_, ctx)) => mapRelationalOperands(e, ctx, (b: Exp) => go(b, isPositive))
+      case e => conjunction(ctx.runs.map(runWithRelational(e, ctx, _)))(e.pos, e.info, e.errT)
     }
-
-    Simplifier.simplify(go(e, isPositive = true))
   }
 
-  def trigger(t: Trigger, ctx: Context): Vector[Trigger] = {
-    def triggerExp(e: Exp): Vector[Exp] = {
-      if (isRelational(e, ctx)) Vector(assertion(e, ctx))
-      else Vector(runExp(e, ctx.major), runExp(e, ctx.minor))
+  /**
+    * Evaluates `e` in the execution described by `run`, where `e` may contain relational subexpressions. These denote
+    * the same value in all executions and are translated once; all other parts of `e` are evaluated in `run`.
+    */
+  def runWithRelational(e: Exp, ctx: Context, run: RunContext): Exp = e match {
+    case e if !isRelational(e, ctx) => runExp(e, run)
+    case r: SIFRelExp => relationalExp(r, ctx)
+    case l: SIFLowExp => comparison(l, ctx)
+    case l: SIFLowEventExp => TrueLit()(l.pos, l.info, l.errT)
+    case q: QuantifiedExp => assertion(q, ctx)
+    case e => e.withChildren(e.children.map {
+      case c: Exp => runWithRelational(c, ctx, run)
+      case cs: Seq[_] => cs.map { case c: Exp => runWithRelational(c, ctx, run); case c => c }
+      case c => c
+    })
+  }
+
+  /** Returns whether `e` denotes the same value in all executions, e.g., `rel(x, 1)`, a literal, or a rigid variable. */
+  private def isSingleValued(e: Exp, ctx: Context): Boolean = {
+    val values = ctx.runs.map(runWithRelational(e, ctx, _))
+    values.forall(_ == values.head)
+  }
+
+  private def nonBooleanOperands(e: Exp): Seq[Exp] = e.children.flatMap {
+    case c: Exp => Seq(c)
+    case cs: Seq[_] => cs.collect { case c: Exp => c }
+    case _ => Seq.empty
+  }.filter(_.typ != Bool)
+
+  /**
+    * Translates a relational expression, i.e., an expression that denotes a single value for all executions.
+    * Boolean expressions are translated as relational assertions.
+    */
+  def relationalExp(e: Exp, ctx: Context): Exp = e match {
+    case l: Let if isRelational(l, ctx) => relationalLet(l, ctx, (body, c) => relationalExp(body, c))
+    case SIFRelExp(e, lit) if 0 <= lit.i && lit.i < ctx.runs.size => runExp(e, ctx.runs(lit.i.toInt))
+    case r: SIFRelExp => throw new IllegalArgumentException(s"Unsupported execution identifier in $r")
+    case e if e.typ == Bool => assertion(e, ctx)
+    case e if !isRelational(e, ctx) =>
+      // e must not depend on the execution, e.g., a literal, `result`, or a rigid variable
+      val values = ctx.runs.map(runExp(e, _))
+      if (values.forall(_ == values.head)) values.head
+      else throw new IllegalArgumentException(s"Expected an expression that denotes the same value in all executions, but got $e")
+    case e => mapRelationalOperands(e, ctx, (b: Exp) => assertion(b, ctx))
+  }
+
+  /**
+    * Translates a let expression in a relational context (e.g., Gobra's encoding of `===` on struct values binds the
+    * operands). If the bound expression is relational, it denotes a single value, so the variable is rigid. Otherwise,
+    * the variable is bound once per execution.
+    */
+  private def relationalLet(l: Let, ctx: Context, body: (Exp, Context) => Exp): Exp = {
+    if (isRelational(l.exp, ctx)) {
+      val bound = if (l.exp.typ == Bool) assertion(l.exp, ctx) else relationalExp(l.exp, ctx)
+      Let(l.variable, bound, body(l.body, ctx.withRigidVariables(Seq(l.variable.name))))(l.pos, l.info, l.errT)
+    } else {
+      ctx.runs.distinctBy(_.index).foldRight(body(l.body, ctx)) { (r, b) =>
+        Let(runLocalVarDecl(l.variable, r), runExp(l.exp, r), b)(l.pos, l.info, l.errT)
+      }
     }
-    Vector(Trigger(t.exps.flatMap(triggerExp))(t.pos,t.info,t.errT))
+  }
+
+  /** Rebuilds `e` with its operands translated: boolean operands with `bool`, all others as relational expressions. */
+  private def mapRelationalOperands(e: Exp, ctx: Context, bool: Exp => Exp): Exp = {
+    def operand(c: Exp): Exp = if (c.typ == Bool) bool(c) else relationalExp(c, ctx)
+    e.withChildren(e.children.map {
+      case c: Exp => operand(c)
+      case cs: Seq[_] => cs.map { case c: Exp => operand(c); case c => c }
+      case c => c
+    })
+  }
+
+  /**
+    * Translates a trigger of a quantifier whose bound variables are rigid. Since a rigid variable denotes the same
+    * value in all executions, the trigger terms of any single execution suffice to instantiate the quantifier. Thus,
+    * the trigger is translated into one alternative per execution. (A single trigger with the terms of all executions
+    * may fail to fire when only some executions' terms are present, e.g., while checking `e₀ == e₁ && e₀ == e₂`.)
+    */
+  def trigger(t: Trigger, ctx: Context): Vector[Trigger] = {
+    def triggerExp(e: Exp, run: RunContext): Exp = if (isRelational(e, ctx)) assertion(e, ctx) else runExp(e, run)
+    ctx.runs.map(r => Trigger(t.exps.map(triggerExp(_, r)))(t.pos, t.info, t.errT)).distinct.toVector
   }
 
   def predicateAccess(p: String, args: Seq[Exp], ctx: Context)(pos: Position, info: Info, errT: ErrorTrafo): FuncApp = {
     FuncApp(
       funcname = ctx.predicateFunctionName(p),
-      args = args.map(runExp(_, ctx.major)) ++ args.map(runExp(_, ctx.minor)),
+      args = ctx.runs.flatMap(r => args.map(runExp(_, r))),
     )(pos, info, Bool, errT)
   }
 
@@ -312,9 +409,17 @@ trait SIFLowGuardTransformer {
     PredicateInstance(args = args.map(runExp(_, ctx)), p = ctx.rename(p))(pos, info, errT)
   }
 
+  /** `low(e)` holds iff `e` has the same value in all executions. */
   def comparison(l: SIFLowExp, ctx: Context): Exp = {
-    EqCmp(runExp(l.exp, ctx.major), runExp(l.exp, ctx.minor))(l.pos, l.info, l.errT)
+    val values = ctx.runs.map(runExp(l.exp, _))
+    conjunction(values.tail.map(v => EqCmp(values.head, v)(l.pos, l.info, l.errT)))(l.pos, l.info, l.errT)
   }
+
+  def conjunction(es: Seq[Exp])(pos: Position, info: Info, errT: ErrorTrafo): Exp =
+    es.reduceLeft[Exp]((l, r) => And(l, r)(pos, info, errT))
+
+  def disjunction(es: Seq[Exp])(pos: Position, info: Info, errT: ErrorTrafo): Exp =
+    es.reduceLeft[Exp]((l, r) => Or(l, r)(pos, info, errT))
 
   def assertionToUnary(e: Exp, @unused ctx: Context): Exp = {
     e.transform{
@@ -323,7 +428,7 @@ trait SIFLowGuardTransformer {
   }
 
   def assertionToRelational(e: Exp, ctx: Context): Exp = {
-    def positiveUnary(e: Exp): Exp = TrueLit()(e.pos, e.info, e.errT)
+    def positiveUnary(e: Exp, @unused ctx: Context): Exp = TrueLit()(e.pos, e.info, e.errT)
     assertionWithPositiveUnary(e, ctx, positiveUnary)
   }
 
@@ -410,7 +515,7 @@ trait SIFLowGuardTransformer {
     }
 
     def unary(s: Stmt): Stmt = {
-      Seqn(Seq(runStatement(s, ctx.major), runStatement(s, ctx.minor)), Seq.empty)(s.pos, s.info, s.errT)
+      Seqn(ctx.runs.map(runStatement(s, _)), Seq.empty)(s.pos, s.info, s.errT)
     }
 
     s match {
@@ -422,31 +527,38 @@ trait SIFLowGuardTransformer {
       case s: Assert => Assert(assertion(s.exp, ctx))(s.pos, s.info, s.errT)
 
       case s: Fold =>
-        Seqn(Seq(
-          runStatement(s, ctx.major),
-          runStatement(s, ctx.minor),
-          Assert(assertion(s.acc, ctx))(s.pos, s.info, s.errT),
-        ), Seq.empty)(s.pos, s.info, s.errT)
+        Seqn(
+          ctx.runs.map(runStatement(s, _)) :+ Assert(assertion(s.acc, ctx))(s.pos, s.info, s.errT),
+          Seq.empty
+        )(s.pos, s.info, s.errT)
 
       case s: Unfold =>
-        Seqn(Seq(
-          Assert(assertion(s.acc, ctx))(s.pos, s.info, s.errT),
-          runStatement(s, ctx.major),
-          runStatement(s, ctx.minor)
-        ), Seq.empty)(s.pos, s.info, s.errT)
+        Seqn(
+          Assert(assertion(s.acc, ctx))(s.pos, s.info, s.errT) +: ctx.runs.map(runStatement(s, _)),
+          Seq.empty
+        )(s.pos, s.info, s.errT)
 
       case s: MethodCall =>
         s.copy(
-          args = s.args.map(runExp(_, ctx.major)) ++ s.args.map(runExp(_, ctx.minor)),
-          targets = s.targets.map(runExp(_, ctx.major).asInstanceOf[LocalVar]) ++ s.targets.map(runExp(_, ctx.minor).asInstanceOf[LocalVar])
+          args = ctx.runs.flatMap(r => s.args.map(runExp(_, r))),
+          targets = ctx.runs.flatMap(r => s.targets.map(runExp(_, r).asInstanceOf[LocalVar]))
         )(s.pos, s.info, s.errT)
 
       case s: Seqn =>
         val declarations = s.scopedDecls.flatMap{
-          case x: LocalVarDecl => Seq(runLocalVarDecl(x, ctx.major), runLocalVarDecl(x, ctx.minor))
+          case x: LocalVarDecl => ctx.runs.map(runLocalVarDecl(x, _))
           case x => Seq(x)
         }
         Seqn(s.ss.map(statement(_, ctx)), declarations)(s.pos, s.info, s.errT)
+
+      // A relational condition denotes the same value in all executions (e.g., `ghost if low(x)`). Thus, all
+      // executions take the same branch, and the branch condition does not have to be checked to be low.
+      case s: If if isRelational(s.cond, ctx) =>
+        If(
+          cond = assertion(s.cond, ctx),
+          thn = toSeqn(statement(s.thn, ctx)),
+          els = toSeqn(statement(s.els, ctx))
+        )(s.pos, s.info, s.errT)
 
       case s: If =>
         Seqn(Seq(
@@ -530,19 +642,8 @@ trait SIFLowGuardTransformer {
                   _noDups: String => Boolean,
                   _onlyMajor: String => Boolean,
                   _noMinor: Boolean,
+                  _rigidVars: Set[String],
                 ): Context = {
-
-    trait MajorContext extends RunContext { self: Context =>
-      override val removeMinor: Boolean = _noMinor
-      override def rename(n: String): String =
-        if (hasNoDuplicates(n)) n else s"${n}0"
-    }
-
-    trait MinorContext extends RunContext { self: Context =>
-      override val removeMinor: Boolean = true
-      override def rename(n: String): String =
-        if (hasNoDuplicates(n)) n else s"${n}1"
-    }
 
     trait ContextImpl extends Context {
       override def onlyMajor(n: String): Boolean = _onlyMajor(n)
@@ -550,9 +651,20 @@ trait SIFLowGuardTransformer {
       override def isRelationalPredicate(p: String): Boolean = _relPreds(p)
       override def predicateFunctionName(n: String): String = s"${n}F"
       override def hasNoDuplicates(n: String): Boolean = _noDups(n)
+      override def isRigidVariable(n: String): Boolean = _rigidVars.contains(n)
+      override def withRigidVariables(ns: Seq[String]): Context =
+        newContext(_relPreds, _noDups, _onlyMajor, _noMinor, _rigidVars ++ ns)
 
-      override def major: RunContext = new ContextImpl with MajorContext
-      override def minor: RunContext = new ContextImpl with MinorContext
+      override lazy val runs: Seq[RunContext] =
+        (0 until 2).map(new RunContextImpl(_))
+    }
+
+    /** The context of the execution with index `i`. Execution 0 is the major execution, all others are minor. */
+    class RunContextImpl(i: Int) extends ContextImpl with RunContext {
+      override val index: Int = i
+      override val removeMinor: Boolean = if (i == 0) _noMinor else true
+      override def rename(n: String): String =
+        if (hasNoDuplicates(n) || isRigidVariable(n)) n else s"${n}$i"
     }
 
     new ContextImpl {}
@@ -564,6 +676,7 @@ trait SIFLowGuardTransformer {
   }
 
   def isRelationalTrigger(s: String): Boolean = s.startsWith("rel_")
+
 }
 
 trait Context {
@@ -572,12 +685,19 @@ trait Context {
   def isRelationalPredicate(@unused p: String): Boolean
   def predicateFunctionName(@unused n: String): String
   def hasNoDuplicates(@unused n: String): Boolean
+  /** Rigid variables are bound by quantifiers in relational assertions and denote the same value in all executions. */
+  def isRigidVariable(@unused n: String): Boolean
+  def withRigidVariables(ns: Seq[String]): Context
 
-  def major: RunContext
-  def minor: RunContext
+  /** the contexts of all executions related by the product program */
+  def runs: Seq[RunContext]
+  def major: RunContext = runs.head
+  def minor: RunContext = runs(1)
 }
 
 trait RunContext extends Context {
+  /** the index of the execution */
+  def index: Int
   def removeMinor: Boolean
   def rename(@unused x: String): String
 }

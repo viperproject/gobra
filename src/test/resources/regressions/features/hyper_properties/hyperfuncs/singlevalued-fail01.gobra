@@ -1,0 +1,32 @@
+// Any copyright is dedicated to the Public Domain.
+// http://creativecommons.org/publicdomain/zero/1.0/
+
+// ##(--hyperMode extended --enableExperimentalHyperFeatures --experimentalHyperfuncs)
+
+package singlevaluedfail01
+
+// The body of a non-boolean hyperfunc must denote a single value for all executions. Boolean expressions are lifted
+// only at the top level of an assertion. Inside a non-boolean expression, a boolean expression over per-execution
+// values has a value per execution, so the result would depend on which execution is meant.
+
+// a condition over a per-execution value selects the result
+decreases
+hyperfunc Sign(x int) int {
+	//:: ExpectedOutput(type_error)
+	return x > 0 ? 1 : 0
+}
+
+// the same, nested in an arithmetic expression with a single-valued operand
+requires active(0)
+decreases
+hyperfunc SignPlus(x int) int {
+	//:: ExpectedOutput(type_error)
+	return (x > 0 ? 1 : 0) + rel(x, 0)
+}
+
+// control: the condition names the execution, so the body is single-valued
+requires active(0)
+decreases
+hyperfunc SignIn0(x int) int {
+	return rel(x, 0) > 0 ? 1 : 0
+}

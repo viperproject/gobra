@@ -1,0 +1,48 @@
+// Any copyright is dedicated to the Public Domain.
+// http://creativecommons.org/publicdomain/zero/1.0/
+
+// ##(--hyperMode extended --enableExperimentalHyperFeatures --experimentalHyperfuncs)
+
+package terminationnegativefail01
+
+// The termination proof of a hyperfunc assumes the unary projection of its precondition. The projection must only
+// weaken the precondition, also where a relational atom occurs in a negative position (under `!` or on the left of
+// `==>`). Otherwise, the projected precondition is `false` and the termination proof is vacuous. Each hyperfunc below
+// recurses without decreasing its measure, so its termination must fail.
+
+decreases
+hyperfunc G(n int) bool {
+	return low(n)
+}
+
+// a call to a hyperfunc under a negation
+requires !G(n)
+decreases n
+hyperfunc LoopsNotCall(n int) bool {
+	//:: ExpectedOutput(function_termination_error)
+	return LoopsNotCall(n)
+}
+
+// `low` under a negation
+requires !low(n)
+decreases n
+hyperfunc LoopsNotLow(n int) bool {
+	//:: ExpectedOutput(function_termination_error)
+	return LoopsNotLow(n)
+}
+
+// a call to a hyperfunc on the left of an implication
+requires G(n) ==> false
+decreases n
+hyperfunc LoopsImplies(n int) bool {
+	//:: ExpectedOutput(function_termination_error)
+	return LoopsImplies(n)
+}
+
+// control: in a positive position, the atom is projected to `true`, and termination fails as expected
+requires G(n)
+decreases n
+hyperfunc LoopsPositive(n int) bool {
+	//:: ExpectedOutput(function_termination_error)
+	return LoopsPositive(n)
+}

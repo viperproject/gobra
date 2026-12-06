@@ -3,7 +3,7 @@
 
 package issue000881
 
-// ##(--hyperMode on)
+// ##(--hyperMode)
 
 ghost
 requires Pred(x)

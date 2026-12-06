@@ -3,7 +3,7 @@
 
 package relsimple01
 
-// ##(--hyperMode extended --enableExperimentalHyperFeatures)
+// ##(--hyperMode --enableExperimentalHyperFeatures)
 
 requires rel(i, 0) == rel(i, 1)
 ensures  low(res)

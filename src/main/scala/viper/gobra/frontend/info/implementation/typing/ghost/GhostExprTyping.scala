@@ -11,7 +11,7 @@ import viper.gobra.ast.frontend._
 import viper.gobra.frontend.info.base.SymbolTable.{AdtMember, BuiltInFPredicate, BuiltInFunction, BuiltInMPredicate, BuiltInMethod, Closure, Constant, DomainFunction, Embbed, Field, Function, Label, Method, Predicate, Variable, WandLhsLabel}
 import viper.gobra.frontend.info.base.Type.{ArrayT, AssertionT, BooleanT, GhostCollectionType, GhostUnorderedCollectionType, IntT, MultisetT, OptionT, PermissionT, SequenceT, SetT, Single, SortT, Type}
 import viper.gobra.ast.frontend.{AstPattern => ap}
-import viper.gobra.frontend.{Config, Hyper}
+import viper.gobra.frontend.Config
 import viper.gobra.frontend.info.base.Type
 import viper.gobra.frontend.info.base.Type._
 import viper.gobra.frontend.info.implementation.TypeInfoImpl
@@ -132,7 +132,7 @@ trait GhostExprTyping extends BaseTyping { this: TypeInfoImpl =>
     case PLow(e) => isExpr(e).out
     case _: PLowContext => noMessages
     case n: PRel =>
-      error(n, s"rel expressions are currently only supported if hyperMode '${Hyper.EnabledExtended.name}' and the '${Config.enableExperimentalHyperFeaturesOptionName}' flag are used.", config.hyperModeOrDefault != Hyper.EnabledExtended || !config.enableExperimentalHyperFeatures) ++
+      error(n, s"rel expressions are currently only supported if the '${Config.hyperModeOptionName}' and the '${Config.enableExperimentalHyperFeaturesOptionName}' flags are used.", !config.hyperMode || !config.enableExperimentalHyperFeatures) ++
       error(n, s"currently, only 0 and 1 are valid execution identifiers, but ${n.lit.lit} was provided. ", n.lit.lit < 0 || 1 < n.lit.lit)
 
     case n: PGhostEquals =>

@@ -9,11 +9,11 @@ package viper.gobra.translator
 
 import viper.gobra.ast.internal.Program
 import viper.gobra.backend.BackendVerifier
-import viper.gobra.frontend.{Config, Hyper, PackageInfo}
+import viper.gobra.frontend.{Config, PackageInfo}
 import viper.gobra.reporting.{ConsistencyError, GeneratedViperMessage, TransformerFailureMessage, VerifierError}
 import viper.gobra.translator.context.DfltTranslatorConfig
 import viper.gobra.translator.encodings.programs.ProgramsImpl
-import viper.gobra.translator.transformers.hyper.SIFLowGuardTransformerImpl
+import viper.gobra.translator.transformers.hyper.RemoveLowTransformer
 import viper.gobra.translator.transformers.{AssumeTransformer, TerminationDomainTransformer, ViperTransformer}
 import viper.gobra.util.Violation
 import viper.silver.ast.{AbstractSourcePosition, SourcePosition}
@@ -37,10 +37,10 @@ object Translator {
     val programTranslator = new ProgramsImpl()
     val task = programTranslator.translate(program)(translationConfig)
 
-    // for hyper mode `EnabledExtended`, we use Viper's SIF plugin instead
+    // in hyper mode, low expressions are handled by Viper's SIF plugin. Otherwise, we remove them
     val sifTransformer =
-      if (config.hyperModeOrDefault == Hyper.EnabledExtended) Seq.empty
-      else Seq(new SIFLowGuardTransformerImpl(config))
+      if (config.hyperMode) Seq.empty
+      else Seq(new RemoveLowTransformer)
     val transformers: Seq[ViperTransformer] = Seq(
       new AssumeTransformer,
       new TerminationDomainTransformer,

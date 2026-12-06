@@ -8,7 +8,7 @@ package viper.gobra.translator.encodings.closures
 
 import org.bitbucket.inkytonik.kiama.==>
 import viper.gobra.ast.{internal => in}
-import viper.gobra.frontend.{Config, Hyper}
+import viper.gobra.frontend.Config
 import viper.gobra.reporting
 import viper.gobra.reporting.BackTranslator.{ErrorTransformer, RichErrorMessage}
 import viper.gobra.reporting.Source
@@ -168,7 +168,7 @@ class ClosureEncoding(config: Config) extends LeafTypeEncoding {
     val ifNdBool = in.LocalVar(ctx.freshNames.next(), in.BoolT(Addressability.exclusiveVariable))(src)
     val numIterations = in.LocalVar(ctx.freshNames.next(), in.IntT(Addressability.exclusiveVariable))(src)
 
-    val omitLowExprs = config.hyperModeOrDefault == Hyper.Disabled
+    val omitLowExprs = !config.hyperMode
     def lowExprOrTrue(e: in.Low): in.Expr = if (omitLowExprs) in.BoolLit(b = true)(src) else e
     val assumeNdBoolIsLow = in.Assume(in.ExprAssertion(lowExprOrTrue(in.Low(ifNdBool)(src)))(src))(src)
     val assumeNumIterationsIsLow = in.Assume(in.ExprAssertion(lowExprOrTrue(in.Low(numIterations)(src)))(src))(src)

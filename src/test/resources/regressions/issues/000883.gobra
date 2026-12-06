@@ -3,7 +3,7 @@
 
 package issue000883
 
-// ##(--hyperMode on)
+// ##(--hyperMode)
 
 // Test 1: Unfolding works properly in the body of impure funcs
 pred IsLow(x int) {

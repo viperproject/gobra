@@ -20,24 +20,9 @@ object VprInfo {
   def isOpaque(info: vpr.Info): Boolean =
     info.getAllInfos[vpr.AnnotationInfo].exists(_.values.contains("opaque"))
 
-  /** Key of the annotation marking Viper functions that encode hyper functions, see [[SIFLowGuardTransformer]]. */
-  val hyperFuncAnnotationKey: String = viper.hyperfuncs.HyperfuncsAnnotations.hyperfunctionKey
-
-  def maybeAttachHyperFunc(info: vpr.Info, isHyper: Boolean): vpr.Info = {
-    if (isHyper) {
-      attachBackendAnnotation(info, hyperFuncAnnotationKey)
-    } else {
-      info
-    }
-  }
-
-  def isHyperFunc(info: vpr.Info): Boolean = viper.hyperfuncs.HyperfuncsAnnotations.isHyperfunction(info)
-
-  /** The positions of the execution parameters of the hyperfunc with info `info`. */
-  def hyperFuncExecParams(info: vpr.Info): Set[Int] = viper.hyperfuncs.HyperfuncsAnnotations.executionParameters(info)
-
-  /** Removes the annotations marking hyper functions and their execution parameters, which are only used internally by Gobra. */
-  def removeHyperFunc(info: vpr.Info): vpr.Info = viper.hyperfuncs.HyperfuncsAnnotations.withoutHyperfunctionAnnotations(info)
+  /** Marks a Viper function that encodes a hyperfunc, with the positions of its execution parameters. */
+  def maybeAttachHyperFunc(info: vpr.Info, isHyper: Boolean, execParams: Set[Int]): vpr.Info =
+    if (isHyper) viper.hyperfuncs.HyperfunctionInfo.attachTo(info, execParams) else info
 
   def maybeAttachReveal(info: vpr.Info, reveal: Boolean): vpr.Info = {
     if (reveal) {

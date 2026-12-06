@@ -10,9 +10,8 @@ import viper.gobra.backend.BackendVerifier
 import viper.gobra.frontend.{Config, Hyper}
 import viper.gobra.reporting.Source
 import viper.gobra.translator.transformers.ViperTransformer
-import viper.gobra.translator.util.VprInfo
 import viper.gobra.util.Violation
-import viper.hyperfuncs.{HFActiveExp, HyperfuncSignatures, HyperfuncsAnnotations}
+import viper.hyperfuncs.{HFActiveExp, HyperfuncSignatures, HyperfunctionInfo}
 import viper.silver.ast._
 import viper.silver.ast.utility.Simplifier
 import viper.silver.plugin.standard.predicateinstance.PredicateInstance
@@ -36,7 +35,7 @@ trait SIFLowGuardTransformer {
     val hyperFuncs = hyperFunctions(p)
     val relPreds = relationalPredicates(p, hyperFuncs)
     val noDups = noDuplicates(p)
-    val signatures = new HyperfuncSignatures(HyperfuncsAnnotations.executionParameters(p))
+    val signatures = new HyperfuncSignatures(HyperfunctionInfo.executionParameters(p))
     val ctx = newContext(relPreds, noDups, onlyMajor, noMinor, hyperFuncs, signatures, Set.empty)
 
 
@@ -98,7 +97,7 @@ trait SIFLowGuardTransformer {
     val params = ctx.hyperfuncSignatures.parameters(f, Seq.empty, (x, i) => runLocalVarDecl(x, ctx.runs(i)))
     val defCtx = ctx.withRigidVariables(params.oneValue.toSeq)
     f.copy(formalArgs = params.all, pres = f.pres.map(assertion(_, defCtx)), posts = f.posts.map(assertion(_, defCtx)),
-      body = f.body.map(relationalExp(_, defCtx)))(f.pos, VprInfo.removeHyperFunc(f.info), f.errT)
+      body = f.body.map(relationalExp(_, defCtx)))(f.pos, HyperfunctionInfo.remove(f.info), f.errT)
   }
 
   def runFunction(f: Function, ctx: RunContext): Function = {
@@ -209,9 +208,9 @@ trait SIFLowGuardTransformer {
     go(e)
   }
 
-  /** Viper functions that encode hyper functions are marked with an annotation, see [[VprInfo.maybeAttachHyperFunc]]. */
+  /** Viper functions that encode hyper functions are marked with a [[HyperfunctionInfo]]. */
   def hyperFunctions(p: Program): String => Boolean =
-    p.functions.collect{ case f if VprInfo.isHyperFunc(f.info) => f.name }.toSet.contains _
+    p.functions.collect{ case f if HyperfunctionInfo.isHyperfunction(f.info) => f.name }.toSet.contains _
 
   def relationalPredicates(p: Program, hyperFuncs: String => Boolean): String => Boolean = {
     val (directlyRelationalPredicates, other) = p.predicates.partition(_.body.exists(directlyRelational(_, hyperFuncs)))

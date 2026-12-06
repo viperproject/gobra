@@ -33,11 +33,11 @@ import scala.collection.mutable
 class ExtendedProduct(p: Program, config: HyperfuncsConfig) extends SIFExtendedTransformer {
 
   private val hyperFunctions: Map[String, Function] =
-    p.functions.filter(f => HyperfuncsAnnotations.isHyperfunction(f.info)).map(f => f.name -> f).toMap
+    p.functions.filter(f => HyperfunctionInfo.isHyperfunction(f.info)).map(f => f.name -> f).toMap
 
   private val multiplicity = new Multiplicity(p, hyperFunctions.keySet)
 
-  private val signatures = new HyperfuncSignatures(HyperfuncsAnnotations.executionParameters(p))
+  private val signatures = new HyperfuncSignatures(HyperfunctionInfo.executionParameters(p))
 
   /** The product of `p`. */
   def product(): Program = transform(p, enableTiming = false)
@@ -134,7 +134,7 @@ class ExtendedProduct(p: Program, config: HyperfuncsConfig) extends SIFExtendedT
       // No implicit preconditions: reading an inactive execution fails Viper's well-definedness check.
       f.copy(formalArgs = params.all, pres = f.pres.map(assertion), posts = f.posts.map(assertion),
         body = f.body.map(b => if (b.typ == Bool) assertion(b) else hyperValue(b, act, params.oneValue)))(
-        f.pos, HyperfuncsAnnotations.withoutHyperfunctionAnnotations(f.info), f.errT)
+        f.pos, HyperfunctionInfo.remove(f.info), f.errT)
     } finally {
       primedNames.clear()
       primedNames ++= primedBefore
@@ -214,7 +214,7 @@ class ExtendedProduct(p: Program, config: HyperfuncsConfig) extends SIFExtendedT
       Seqn(Seq(replaced), fresh.toSeq)(b.pos, b.info, b.errT)
     }
     m.copy(pres = m.pres.map(translateToUnary), body = body)(m.pos,
-      HyperfuncsAnnotations.withoutHyperfunctionAnnotations(m.info), m.errT)
+      HyperfunctionInfo.remove(m.info), m.errT)
   }
 
   //////////////////////////////// Integration with the SIF plugin ////////////////////////////////
@@ -238,7 +238,7 @@ class ExtendedProduct(p: Program, config: HyperfuncsConfig) extends SIFExtendedT
   }
 
   override def translateMethod(m: Method): Method =
-    if (HyperfuncsAnnotations.isHyperfunction(m.info)) translateTerminationProof(m)
+    if (HyperfunctionInfo.isHyperfunction(m.info)) translateTerminationProof(m)
     else super.translateMethod(m)
 
   override def isDirectlyUnary(e: Exp): Boolean = super.isDirectlyUnary(e) && !e.exists(isOwnRelational)

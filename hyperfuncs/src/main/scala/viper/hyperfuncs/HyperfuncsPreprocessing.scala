@@ -95,8 +95,7 @@ object HyperfuncsPreprocessing {
   })
 
   /**
-    * Applies steps 0-3. Parameters of type Exec become integers, listed in the annotation of execution parameters
-    * ([[HyperfuncsAnnotations]]), as front ends list them.
+    * Applies steps 0-3. Parameters of type Exec become integers in the range of the executions.
     */
   def apply(p: Program, hyper: Set[String]): Program = {
     val multiplicity = new Multiplicity(p, hyper)
@@ -110,10 +109,8 @@ object HyperfuncsPreprocessing {
           val v = LocalVar(a.name, Int)(a.pos)
           And(LeCmp(IntLit(0)(a.pos), v)(a.pos), LtCmp(v, IntLit(2)(a.pos))(a.pos))(a.pos)
         }
-        val execs = f.formalArgs.zipWithIndex.collect { case (a, i) if isExecType(a.typ) => i }.toSet
         val lowered = lowerExecutions(f)
-        lowered.copy(pres = ranges ++ lowered.pres)(lowered.pos,
-          HyperfuncsAnnotations.withExecutionParameters(lowered.info, execs), lowered.errT)
+        lowered.copy(pres = ranges ++ lowered.pres)(lowered.pos, lowered.info, lowered.errT)
       }
     }
     val lowered = unrolled.copy(

@@ -78,14 +78,14 @@ Violations are consistency errors.
 
 | file | what |
 |---|---|
-| [HyperfuncsPlugin.scala](src/main/scala/viper/hyperfuncs/HyperfuncsPlugin.scala) | syntax and pipeline; `hyperfunction` becomes a function annotated `@hf()`, so Viper checks it like any function |
+| [HyperfuncsPlugin.scala](src/main/scala/viper/hyperfuncs/HyperfuncsPlugin.scala) | syntax and pipeline |
 | [HyperfuncsChecks.scala](src/main/scala/viper/hyperfuncs/HyperfuncsChecks.scala) | the static rules |
 | [Multiplicity.scala](src/main/scala/viper/hyperfuncs/Multiplicity.scala) | which expressions are relational, and which have one value |
 | [HyperfuncsPreprocessing.scala](src/main/scala/viper/hyperfuncs/HyperfuncsPreprocessing.scala) | inlines relational `let`s, unrolls `Exec` quantifiers, lowers `Exec` to `Int`, and hides `low`/`rel`/`active` from the termination plugin |
 | [HyperfuncSignatures.scala](src/main/scala/viper/hyperfuncs/HyperfuncSignatures.scala) | what every product shares: the signature of a hyperfunction over the two executions, and its calls |
 | [ExtendedProduct.scala](src/main/scala/viper/hyperfuncs/ExtendedProduct.scala) | the SIF plugin's product, extended by subclassing: `rel`, `active`, `low`, calls, contracts and bodies of hyperfunctions, termination proofs |
-| [HyperfuncsAst.scala](src/main/scala/viper/hyperfuncs/HyperfuncsAst.scala), [HyperfuncsPAst.scala](src/main/scala/viper/hyperfuncs/HyperfuncsPAst.scala) | AST nodes: `active`, `rel` with an `Exec` index, execution literals |
-| [HyperfuncsAnnotations.scala](src/main/scala/viper/hyperfuncs/HyperfuncsAnnotations.scala) | how front ends that build Viper ASTs mark hyperfunctions |
+| [HyperfuncsAst.scala](src/main/scala/viper/hyperfuncs/HyperfuncsAst.scala), [HyperfuncsPAst.scala](src/main/scala/viper/hyperfuncs/HyperfuncsPAst.scala) | AST nodes: `hyperfunction` declarations (checked and translated like functions), `active`, `rel` with an `Exec` index, execution literals |
+| [HyperfunctionInfo.scala](src/main/scala/viper/hyperfuncs/HyperfunctionInfo.scala) | marks hyperfunctions in Viper ASTs, with their execution parameters; front ends that build ASTs attach it |
 | [HyperfuncsConfig.scala](src/main/scala/viper/hyperfuncs/HyperfuncsConfig.scala) | options; front ends attach them to the program |
 
 ### Design

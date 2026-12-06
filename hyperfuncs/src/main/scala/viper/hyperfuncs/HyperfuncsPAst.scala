@@ -6,13 +6,50 @@
 
 package viper.hyperfuncs
 
-import viper.silver.ast.{Exp, IntLit, NoPosition, Position}
+import viper.silver.ast.{Exp, Function, IntLit, Member, NoPosition, Position}
 import viper.silver.parser._
 import viper.silver.plugin.sif.SIFRelExp
 
 case object PActiveKeyword extends PKw("active") with PKeywordLang
+case object PHyperfunctionKeyword extends PKw("hyperfunction") with PKeywordLang
 
-private object PExecIndex {
+/**
+  * `hyperfunction H(...): T requires P ensures Q { E }`: an ordinary function declaration after the keyword.
+  * Viper checks and translates it like a function. The translation is marked with [[HyperfunctionInfo]].
+  */
+case class PHyperfunction(keyword: PReserved[PHyperfunctionKeyword.type], function: PFunction)(val pos: (Position, Position))
+  extends PExtender with PMember {
+  override def annotations: Seq[PAnnotation] = function.annotations
+  override def declares: Seq[PGlobalDeclaration] = Seq(function)
+
+  private var declarationChecked = false
+
+  /**
+    * Viper checks the signatures of extensions together with their bodies, after the signatures of functions.
+    * Hyperfunctions call each other, so the first one checks the signatures of all.
+    */
+  override def typecheck(t: TypeChecker, n: NameAnalyser): Option[Seq[String]] = {
+    val all = getAncestor[PProgram].toSeq.flatMap(_.deepCollect { case h: PHyperfunction => h })
+    (all :+ this).filterNot(_.declarationChecked).foreach { h => t.checkDeclaration(h.function); h.declarationChecked = true }
+    t.checkBody(function)
+    None
+  }
+
+  override def translateMemberSignature(t: Translator): Function =
+    Function(function.idndef.name, function.formalArgs map t.liftArgDecl, t.ttyp(function.resultType), null, null, null)(
+      t.liftPos(function), HyperfunctionInfo.attachTo(Translator.toInfo(function.annotations, function),
+        function.formalArgs.zipWithIndex.collect { case (a, i) if PExecIndex.isExecType(a.typ) => i }.toSet))
+
+  override def translateMember(t: Translator): Member = {
+    val f = t.getMembers()(function.idndef.name).asInstanceOf[Function]
+    val translated = f.copy(pres = function.pres.toSeq.map(p => t.exp(p.e)), posts = function.posts.toSeq.map(p => t.exp(p.e)),
+      body = function.body.map(b => t.exp(b.e.inner)))(f.pos, f.info, f.errT)
+    t.getMembers()(f.name) = translated
+    translated
+  }
+}
+
+private[hyperfuncs] object PExecIndex {
   /** The executions are 0 and 1. */
   def checkLiteral(i: BigInt): Option[String] =
     if (HyperfuncsAst.Executions.contains(i.toInt) && i.isValidInt) None

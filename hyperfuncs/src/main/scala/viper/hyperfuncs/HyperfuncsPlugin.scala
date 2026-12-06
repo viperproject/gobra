@@ -7,7 +7,7 @@
 package viper.hyperfuncs
 
 import fastparse._
-import viper.silver.ast.Program
+import viper.silver.ast.{NoPosition, Program}
 import viper.silver.ast.utility.rewriter.StrategyBuilder
 import viper.silver.parser._
 import viper.silver.plugin.sif.{PLowEventExp, PLowEventKeyword, PLowExp, PLowKeyword, PRelKeyword}
@@ -38,32 +38,32 @@ class HyperfuncsPlugin(@unused reporter: viper.silver.reporter.Reporter,
                        @unused config: viper.silver.frontend.SilFrontendConfig,
                        fp: FastParser) extends SilverPlugin with ParserPluginTemplate {
 
-  import fp.{ParserExtension, _file, exp, lineCol}
+  import fp.{ParserExtension, _file, exp, functionDecl, lineCol}
   import viper.silver.parser.FastParserCompanion.{PositionParsing, reservedKw, whitespace}
 
   def low[$: P]: P[PLowExp] = P(P(PLowKeyword) ~ "(" ~ exp ~ ")").map { case (_, e) => PLowExp(e)(_) }.pos
   def lowEvent[$: P]: P[PLowEventExp] = P(P(PLowEventKeyword)).map { _ => PLowEventExp()(_) }.pos
   def rel[$: P]: P[PHFRelExp] = P(P(PRelKeyword) ~ "(" ~ exp ~ "," ~ exp ~ ")").map { case (_, e, i) => PHFRelExp(e, i)(_) }.pos
   def active[$: P]: P[PHFActiveExp] = P(P(PActiveKeyword) ~ "(" ~ exp ~ ")").map { case (_, i) => PHFActiveExp(i)(_) }.pos
+  def hyperfunction[$: P]: P[PAnnotationsPosition => PHyperfunction] = P(P(PHyperfunctionKeyword) ~ functionDecl).map {
+    case (k, f) => ap: PAnnotationsPosition => PHyperfunction(k, f(PReserved.implied(PKw.Function))(ap))(ap.pos)
+  }
 
-  override def beforeParse(input: String, isImported: Boolean): String = {
+  override def beforeParse(input: String, @unused isImported: Boolean): String = {
     if (HyperfuncsPlugin.registered.add(fp)) {
-      ParserExtension.addNewKeywords(Set(PLowKeyword, PLowEventKeyword, PRelKeyword, PActiveKeyword))
+      ParserExtension.addNewKeywords(Set(PLowKeyword, PLowEventKeyword, PRelKeyword, PActiveKeyword, PHyperfunctionKeyword))
+      ParserExtension.addNewDeclAtStart(hyperfunction(_))
       ParserExtension.addNewExpAtEnd(low(_))
       ParserExtension.addNewExpAtEnd(rel(_))
       ParserExtension.addNewExpAtEnd(active(_))
       ParserExtension.addNewExpAtEnd(lowEvent(_))
     }
-    // `hyperfunction` becomes `@hf()function`, so Viper checks hyperfunctions like other functions.
-    // Both have the same length, so source positions do not change.
-    val declarations = HyperfuncsPlugin.declaration.replaceAllIn(input, m => m.group(1) + HyperfuncsPlugin.annotatedFunction)
-    // the type Exec, declared once, in the verified file
-    if (isImported) declarations else declarations + s"\n\ndomain ${HyperfuncsAst.ExecTypeName} {}\n"
+    input
   }
 
-  /** Literals passed for Exec parameters become execution identifiers. */
+  /** Declares the type Exec. Literals passed for Exec parameters become execution identifiers. */
   override def beforeResolve(input: PProgram): PProgram = {
-    val hyper = input.functions.filter(_.annotations.exists(_.key.str == HyperfuncsAnnotations.surfaceHyperfunctionKey))
+    val hyper = input.deepCollect { case h: PHyperfunction => h.function }
     val execPositions: Map[String, Set[Int]] = hyper.map(f => f.idndef.name -> f.formalArgs.zipWithIndex.collect {
       case (a, i) if PExecIndex.isExecType(a.typ) => i
     }.toSet).filter(_._2.nonEmpty).toMap
@@ -79,22 +79,22 @@ class HyperfuncsPlugin(@unused reporter: viper.silver.reporter.Reporter,
         PCall(c.idnref, c.callArgs.update(args), c.typeAnnotated)(c.pos)
     })
 
-    def rewrite(p: PProgram): PProgram = {
+    def rewrite(p: PProgram, extra: Seq[PMember]): PProgram = {
       val members = p.members.map(m => if (execPositions.isEmpty) m else literals.execute[PMember](m))
-      PProgram(p.imported.map(rewrite), members)(p.pos, p.localErrors, p.offsets, p.rawProgram)
+      PProgram(p.imported.map(rewrite(_, Nil)), members ++ extra)(p.pos, p.localErrors, p.offsets, p.rawProgram)
     }
-    rewrite(input)
+    rewrite(input, Seq(HyperfuncsPlugin.execDomain))
   }
 
   private var config: HyperfuncsConfig = HyperfuncsConfig()
 
   /**
     * Checks the static rules, then prepares the program for the termination plugin and the product.
-    * Runs for parsed programs and for ASTs from front ends, so hyperfunctions are found by their annotations.
+    * Runs for parsed programs and for ASTs from front ends, so hyperfunctions are found by their [[HyperfunctionInfo]].
     */
   override def beforeMethodFilter(input: Program): Program = {
     config = HyperfuncsConfig.of(input)
-    val hyperNames = input.functions.filter(f => HyperfuncsAnnotations.isHyperfunction(f.info)).map(_.name).toSet
+    val hyperNames = input.functions.filter(f => HyperfunctionInfo.isHyperfunction(f.info)).map(_.name).toSet
     new HyperfuncsChecks(input, hyperNames, reportError).check()
     if (errors.nonEmpty) input
     else HyperfuncsPreprocessing(input, hyperNames)
@@ -115,11 +115,9 @@ class HyperfuncsPlugin(@unused reporter: viper.silver.reporter.Reporter,
 }
 
 object HyperfuncsPlugin {
-  /** The keyword `hyperfunction` at the start of a line, i.e., of a declaration. */
-  private val declaration = "(?m)^([ \\t]*)hyperfunction(?=[ \\t\\n])".r
-  /** `@hf()function` has the length of `hyperfunction`. */
-  private val annotatedFunction = s"@${HyperfuncsAnnotations.surfaceHyperfunctionKey}()function"
-  assert(annotatedFunction.length == "hyperfunction".length)
+  /** `domain Exec {}` */
+  private def execDomain: PDomain = PDomain(Nil, PReserved.implied(PKw.Domain),
+    PIdnDef(HyperfuncsAst.ExecTypeName)(NoPosition, NoPosition), None, None, PDelimited.impliedBlock(Nil))(NoPosition, NoPosition)
 
   /** Parsers whose parser extension already contains this plugin's syntax. */
   private val registered: mutable.Set[FastParser] =

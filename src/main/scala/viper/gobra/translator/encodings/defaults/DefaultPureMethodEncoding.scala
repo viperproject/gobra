@@ -11,7 +11,6 @@ import viper.gobra.ast.{internal => in}
 import viper.gobra.translator.encodings.combinators.Encoding
 import viper.gobra.translator.context.Context
 import viper.gobra.translator.util.VprInfo
-import viper.hyperfuncs.HyperfuncsAnnotations
 import viper.silver.{ast => vpr}
 
 class DefaultPureMethodEncoding extends Encoding {
@@ -43,8 +42,7 @@ class DefaultPureMethodEncoding extends Encoding {
 
     val (pos, info, errT) = meth.vprMeta
     val (execPositions, execRanges) = executionParameters(meth.args, meth.isHyper, offset = 1)(ctx)
-    val infoWithOpaque = HyperfuncsAnnotations.withExecutionParameters(
-      VprInfo.maybeAttachHyperFunc(VprInfo.maybeAttachOpaque(info, meth.isOpaque), meth.isHyper), execPositions)
+    val infoWithOpaque = VprInfo.maybeAttachHyperFunc(VprInfo.maybeAttachOpaque(info, meth.isOpaque), meth.isHyper, execPositions)
 
     val vRecv = ctx.variable(meth.receiver)
     val vRecvPres = ctx.varPrecondition(meth.receiver).toVector
@@ -94,8 +92,7 @@ class DefaultPureMethodEncoding extends Encoding {
 
     val (pos, info, errT) = func.vprMeta
     val (execPositions, execRanges) = executionParameters(func.args, func.isHyper, offset = 0)(ctx)
-    val infoWithOpaque = HyperfuncsAnnotations.withExecutionParameters(
-      VprInfo.maybeAttachHyperFunc(VprInfo.maybeAttachOpaque(info, func.isOpaque), func.isHyper), execPositions)
+    val infoWithOpaque = VprInfo.maybeAttachHyperFunc(VprInfo.maybeAttachOpaque(info, func.isOpaque), func.isHyper, execPositions)
 
     val vArgs = func.args.map(ctx.variable)
     val vArgPres = func.args.flatMap(ctx.varPrecondition)

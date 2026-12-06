@@ -17,16 +17,9 @@ object VprInfo {
     }
   }
 
-  /** Key of the annotation marking Viper functions that encode hyper functions. */
-  val hyperFuncAnnotationKey: String = viper.hyperfuncs.HyperfuncsAnnotations.hyperfunctionKey
-
-  def maybeAttachHyperFunc(info: vpr.Info, isHyper: Boolean): vpr.Info = {
-    if (isHyper) {
-      attachBackendAnnotation(info, hyperFuncAnnotationKey)
-    } else {
-      info
-    }
-  }
+  /** Marks a Viper function that encodes a hyperfunc, with the positions of its execution parameters. */
+  def maybeAttachHyperFunc(info: vpr.Info, isHyper: Boolean, execParams: Set[Int]): vpr.Info =
+    if (isHyper) viper.hyperfuncs.HyperfunctionInfo.attachTo(info, execParams) else info
 
   def maybeAttachReveal(info: vpr.Info, reveal: Boolean): vpr.Info = {
     if (reveal) {

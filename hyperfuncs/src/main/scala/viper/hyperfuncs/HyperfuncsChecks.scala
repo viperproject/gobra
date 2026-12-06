@@ -210,10 +210,10 @@ class HyperfuncsChecks(p: Program, hyper: Set[String], report: AbstractError => 
 
   /**
     * The execution parameters: the only parameters with one value for all executions.
-    * Of type Exec in Viper's syntax; listed in an annotation by front ends ([[HyperfuncsAnnotations]]).
+    * Listed in the function's [[HyperfunctionInfo]].
     */
   def executionParameters(f: Function): Set[String] = {
-    val annotated = HyperfuncsAnnotations.executionParameters(f.info)
-    f.formalArgs.zipWithIndex.collect { case (a, i) if isExecType(a.typ) || annotated(i) => a.name }.toSet
+    val execs = HyperfunctionInfo.of(f.info).map(_.execParams).getOrElse(Set.empty)
+    f.formalArgs.zipWithIndex.collect { case (a, i) if execs(i) => a.name }.toSet
   }
 }

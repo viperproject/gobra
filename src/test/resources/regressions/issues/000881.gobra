@@ -5,6 +5,9 @@ package issue000881
 
 // ##(--hyperMode)
 
+// The SIF plugin does not support `package` statements yet
+//:: IgnoreFile(/gobra/issue/881/)
+
 ghost
 requires Pred(x)
 ensures Pred(1)

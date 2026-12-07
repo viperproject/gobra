@@ -22,9 +22,12 @@ type Cell struct { v int }
 
 pred (c *Cell) LowMem() { acc(&c.v) && low(c.v) }
 
+// The SIF plugin does not support relational predicates in pure functions.
 ghost
+//:: UnexpectedOutput(uncaught_error, /gobra/issue/879/)
 requires c.LowMem()
 decreases
+//:: UnexpectedOutput(uncaught_error, /gobra/issue/879/)
 pure func (c *Cell) Get() int { return unfolding c.LowMem() in c.v }
 
 requires c.LowMem()

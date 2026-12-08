@@ -8,8 +8,9 @@ package viper.gobra.frontend.info.implementation.typing.ghost
 
 import org.bitbucket.inkytonik.kiama.util.Messaging.{Messages, error, noMessages}
 import viper.gobra.ast.frontend._
-import viper.gobra.frontend.info.base.SymbolTable.{AdtMember, BuiltInFPredicate, BuiltInFunction, BuiltInMPredicate, BuiltInMethod, Closure, Constant, DomainFunction, Embbed, Field, Function, Label, Method, Predicate, Variable, WandLhsLabel}
+import viper.gobra.frontend.info.base.SymbolTable.{AdtMember, BuiltInFPredicate, BuiltInFunction, BuiltInMPredicate, BuiltInMethod, Closure, Constant, DomainFunction, Embbed, Field, Function, GlobalVariable, Label, Method, Predicate, Variable, WandLhsLabel}
 import viper.gobra.frontend.info.base.Type.{ArrayT, AssertionT, BooleanT, GhostCollectionType, GhostUnorderedCollectionType, IntT, MultisetT, OptionT, PermissionT, SequenceT, SetT, Single, SortT, Type}
+import viper.gobra.frontend.info.implementation.resolution.MemberPath
 import viper.gobra.ast.frontend.{AstPattern => ap}
 import viper.gobra.frontend.{Config, Hyper}
 import viper.gobra.frontend.info.base.Type
@@ -23,18 +24,69 @@ import scala.annotation.unused
 
 trait GhostExprTyping extends BaseTyping { this: TypeInfoImpl =>
 
+  /**
+    * Reports an error if the operand of an old expression `n` cannot depend on the heap.
+    * In this case, evaluating `op` in an old state yields the same value as evaluating `op` in the current state,
+    * which typically indicates a misunderstanding of the semantics of `old`.
+    */
+  private def redundantOldMessages(n: PGhostExpression, op: PExpression): Messages =
+    error(n,
+      s"old has no effect on $op, as its value does not depend on the heap. " +
+        "Note that old only affects heap locations (e.g., shared variables, pointer dereferences, slice elements, " +
+        "or results of pure function calls), but not the values of exclusive variables or parameters.",
+      isSurelyHeapIndependent(op)
+    )
+
+  /**
+    * Conservative syntactic check of whether the value of an expression is guaranteed not to depend on the heap.
+    * Returns false whenever the expression might depend on the heap.
+    */
+  private def isSurelyHeapIndependent(expr: PExpressionOrType): Boolean = expr match {
+    case PNamedOperand(id) => entity(id) match {
+      case _: GlobalVariable => false
+      case v: Variable => !v.addressable
+      case _: Constant => true
+      case _ => false
+    }
+    case _: PBasicLiteral | _: PIota => true
+    case n: PDot => resolve(n) match {
+      case Some(s: ap.FieldSelection) =>
+        !s.path.exists(_ == MemberPath.Deref) && !underlyingType(exprType(s.base)).isInstanceOf[PointerT] && isSurelyHeapIndependent(s.base)
+      case Some(_: ap.Constant) => true
+      case _ => false
+    }
+    case PIndexedExp(base, index) => underlyingType(exprType(base)) match {
+      case _: ArrayT | _: SequenceT | _: MathMapT => isSurelyHeapIndependent(base) && isSurelyHeapIndependent(index)
+      case _ => false
+    }
+    case PLength(op) => underlyingType(exprType(op)) match {
+      case _: ArrayT | _: SequenceT | _: SetT | _: MultisetT | _: MathMapT => isSurelyHeapIndependent(op)
+      case _ => false
+    }
+    case PNegation(op) => isSurelyHeapIndependent(op)
+    case PBitNegation(op) => isSurelyHeapIndependent(op)
+    case n: PBinaryExp[_, _] => isSurelyHeapIndependent(n.left) && isSurelyHeapIndependent(n.right)
+    case PGhostEquals(l, r) => isSurelyHeapIndependent(l) && isSurelyHeapIndependent(r)
+    case PGhostUnequals(l, r) => isSurelyHeapIndependent(l) && isSurelyHeapIndependent(r)
+    case PConditional(c, t, e) => isSurelyHeapIndependent(c) && isSurelyHeapIndependent(t) && isSurelyHeapIndependent(e)
+    case _ => false
+  }
+
   private[typing] def wellDefGhostExpr(expr: PGhostExpression): Messages = expr match {
 
-    case POld(op) => isExpr(op).out ++ isPureExpr(op)
+    case n@POld(op) =>
+      val opMsgs = isExpr(op).out ++ isPureExpr(op)
+      if (opMsgs.nonEmpty) opMsgs else redundantOldMessages(n, op)
 
-    case PLabeledOld(l, op) =>
-      isExpr(op).out ++ isPureExpr(op) ++ (
+    case n@PLabeledOld(l, op) =>
+      val opMsgs = isExpr(op).out ++ isPureExpr(op) ++ (
           label(l) match {
             case _: Label => noMessages
             case WandLhsLabel => noMessages
             case _ => error(l, s"$l is not a label in scope")
           }
         )
+      if (opMsgs.nonEmpty) opMsgs else redundantOldMessages(n, op)
 
     case n: PBefore =>
       isExpr(n).out ++ isPureExpr(n) ++

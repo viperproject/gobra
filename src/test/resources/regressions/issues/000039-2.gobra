@@ -1,0 +1,13 @@
+// Any copyright is dedicated to the Public Domain.
+// http://creativecommons.org/publicdomain/zero/1.0/
+
+package main
+
+func test4() {
+  x1 := 5
+  ghost L: {}
+  x1 = 8
+  // old has no effect on exclusive variables, thus, its usage is rejected
+  //:: ExpectedOutput(type_error)
+  assert old[L](x1) == 8
+}

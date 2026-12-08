@@ -3373,19 +3373,36 @@ class ExprTypingUnitTests extends AnyFunSuite with Matchers with Inside {
   }
 
   test("TypeChecker: should correctly type an old expression") {
-    val expr = POld(PBoolLit(true))
+    val inArgs = Vector((PNamedParameter(PIdnDef("x"), PDeref(PBoolType())), false))
+    val expr = POld(PDeref(PNamedOperand(PIdnUse("x"))))
 
-    frontend.exprType(expr)(Vector()) should matchPattern {
+    frontend.exprType(expr)(inArgs) should matchPattern {
       case Type.BooleanT =>
     }
   }
 
   test("TypeChecker: should correctly type a labeled old expression") {
-    val expr = PLabeledOld(PLabelUse("#lhs"), PBoolLit(true))
+    val inArgs = Vector((PNamedParameter(PIdnDef("x"), PDeref(PBoolType())), false))
+    val expr = PLabeledOld(PLabelUse("#lhs"), PDeref(PNamedOperand(PIdnUse("x"))))
 
-    frontend.exprType(expr)(Vector()) should matchPattern {
+    frontend.exprType(expr)(inArgs) should matchPattern {
       case Type.BooleanT =>
     }
+  }
+
+  test("TypeChecker: should reject an old expression whose operand does not depend on the heap") {
+    val inArgs = Vector((PNamedParameter(PIdnDef("x"), PIntType()), false))
+    val ptrArgs = Vector((PNamedParameter(PIdnDef("x"), PDeref(PIntType())), false))
+    assert (frontend.wellDefExpr(POld(PDeref(PNamedOperand(PIdnUse("x")))))(ptrArgs).valid)
+    assert (!frontend.wellDefExpr(POld(PBoolLit(true)))().valid)
+    assert (!frontend.wellDefExpr(POld(PNamedOperand(PIdnUse("x"))))(inArgs).valid)
+    assert (!frontend.wellDefExpr(POld(PNamedOperand(PIdnUse("x"))))(ptrArgs).valid)
+  }
+
+  test("TypeChecker: should reject a labeled old expression whose operand does not depend on the heap") {
+    val ptrArgs = Vector((PNamedParameter(PIdnDef("x"), PDeref(PIntType())), false))
+    assert (frontend.wellDefExpr(PLabeledOld(PLabelUse("#lhs"), PDeref(PNamedOperand(PIdnUse("x")))))(ptrArgs).valid)
+    assert (!frontend.wellDefExpr(PLabeledOld(PLabelUse("#lhs"), PBoolLit(true)))().valid)
   }
 
 

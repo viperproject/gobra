@@ -79,10 +79,12 @@ class AssertionEncoding(config: Config) extends Encoding {
         e <- pure(ctx.expression(as.in))(ctx)
       } yield withSrc(vpr.Asserting(a, e), as)
 
+    // When hyperMode is disabled, the definitions of relational operators become trivial for a single execution
     // without hyper mode, we verify a single execution, in which every expression is trivially low
     case n: in.Low if !config.hyperMode => unit(withSrc(vpr.TrueLit(), n))
     case n: in.LowContext if !config.hyperMode => unit(withSrc(vpr.TrueLit(), n))
     case n: in.Rel if !config.hyperMode =>
+      // TODO: in the future, allow reading values in execution 0
       Violation.violation(s"rel expressions are only supported in hyper mode, but got $n")
     case n@ in.Low(e) => for {arg <- ctx.expression(e) } yield withSrc(SIFLowExp(arg), n)
     case n: in.LowContext => unit(withSrc(SIFLowEventExp(), n))

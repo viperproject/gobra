@@ -5,7 +5,7 @@
 
 // ##(--hyperMode)
 
-package terminationSimple01
+package terminationExtendedSimple01
 
 ghost
 decreases n

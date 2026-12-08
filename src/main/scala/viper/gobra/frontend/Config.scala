@@ -6,22 +6,22 @@
 
 package viper.gobra.frontend
 
-import java.io.File
-import java.nio.file.Path
 import ch.qos.logback.classic.Level
 import com.typesafe.scalalogging.StrictLogging
 import org.bitbucket.inkytonik.kiama.util.{FileSource, Source}
 import org.rogach.scallop.{ScallopConf, ScallopOption, singleArgConverter}
-import viper.gobra.backend.{ViperBackend, ViperBackends}
 import viper.gobra.GoVerifier
 import viper.gobra.util.AbortSignal
+import viper.gobra.backend.{ViperBackend, ViperBackends}
 import viper.gobra.frontend.PackageResolver.FileResource
 import viper.gobra.frontend.Source.getPackageInfo
-import viper.gobra.util.TaskManagerMode.{Lazy, Parallel, Sequential, TaskManagerMode}
 import viper.gobra.reporting.{ConfigError, FileWriterReporter, GobraReporter, StdIOReporter, VerifierError}
+import viper.gobra.util.TaskManagerMode.{Lazy, Parallel, Sequential, TaskManagerMode}
 import viper.gobra.util.{TaskManagerMode, TypeBounds, Violation}
 import viper.silver.ast.SourcePosition
 
+import java.io.File
+import java.nio.file.Path
 import scala.concurrent.duration.Duration
 import scala.util.matching.Regex
 
@@ -81,6 +81,12 @@ object ConfigDefaults {
   val DefaultMoreJoins: MoreJoins.Mode = MoreJoins.Disabled
   val DefaultEnableExperimentalFriendClauses: Boolean = false
   val DefaultAssertTimeout: Option[Int] = None
+  val DefaultAnalyzeInfeasiblePaths: Boolean = false
+  val DefaultEnableDependencyAnalysis: Boolean = false
+  val DefaultDependencyAnalysis: Option[String] = None
+  val DefaultEnableUnsatCores: Boolean = false
+  val DefaultDisableTerminationPlugin: Boolean = false
+  val DefaultNumberOfErrorsToReport: Option[Int] = None
 }
 
 object CliEnumConverter {
@@ -243,6 +249,10 @@ case class Config(
                    moreJoins: MoreJoins.Mode = ConfigDefaults.DefaultMoreJoins,
                    enableExperimentalFriendClauses: Boolean = ConfigDefaults.DefaultEnableExperimentalFriendClauses,
                    assertTimeout: Option[Int] = ConfigDefaults.DefaultAssertTimeout,
+                   dependencyAnalysis: Option[String] = ConfigDefaults.DefaultDependencyAnalysis,
+                   enableUnsatCores: Boolean = ConfigDefaults.DefaultEnableUnsatCores,
+                   disableTerminationPlugin: Boolean = ConfigDefaults.DefaultDisableTerminationPlugin,
+                   numberOfErrorsToReport: Option[Int] = ConfigDefaults.DefaultNumberOfErrorsToReport,
 ) {
 
   /** Merges values from an InputConfig into this Config.
@@ -298,6 +308,10 @@ case class Config(
         case (Some(l), Some(r)) => Some(math.min(l, r))
         case (l, r) => l orElse r
       },
+      dependencyAnalysis = dependencyAnalysis orElse input.dependencyAnalysis.value,
+      enableUnsatCores = enableUnsatCores || input.enableUnsatCores.value.contains(true),
+      disableTerminationPlugin = disableTerminationPlugin || input.disableTerminationPlugin.value.contains(true),
+      numberOfErrorsToReport = numberOfErrorsToReport orElse input.numberOfErrorsToReport.value,
     )
   }
 
@@ -345,6 +359,11 @@ case class Config(
       "assertTimeout" -> assertTimeout.map(_.toString).getOrElse("(none)"),
       "noStreamErrors" -> noStreamErrors,
       "parseAndTypeCheckMode" -> parseAndTypeCheckMode,
+      "dependencyAnalysis" -> dependencyAnalysis,
+      "enableUnsatCores" -> enableUnsatCores,
+      "disableTerminationPlugin" -> disableTerminationPlugin,
+      "numberOfErrorsToReport" -> numberOfErrorsToReport,
+
     )
     val maxKeyLen = entries.map(_._1.length).max
     val lines = entries.map { case (k, v) => s"  ${k.padTo(maxKeyLen, ' ')}  $v" }
@@ -421,6 +440,10 @@ case class BaseConfig(gobraDirectory: Option[Path] = ConfigDefaults.DefaultGobra
                       moreJoins: MoreJoins.Mode = ConfigDefaults.DefaultMoreJoins,
                       enableExperimentalFriendClauses: Boolean = ConfigDefaults.DefaultEnableExperimentalFriendClauses,
                       assertTimeout: Option[Int] = ConfigDefaults.DefaultAssertTimeout,
+                      dependencyAnalysis: Option[String] = ConfigDefaults.DefaultDependencyAnalysis,
+                      enableUnsatCores: Boolean = ConfigDefaults.DefaultEnableUnsatCores,
+                      disableTerminationPlugin: Boolean = ConfigDefaults.DefaultDisableTerminationPlugin,
+                      numberOfErrorsToReport: Option[Int] = ConfigDefaults.DefaultNumberOfErrorsToReport,
                      ) {
   def shouldParse: Boolean = true
   def shouldTypeCheck: Boolean = !shouldParseOnly
@@ -503,6 +526,10 @@ case class InputConfig(
   disableSetAxiomatization: InputConfigOption[Boolean] = InputConfigOption("disableSetAxiomatization", None),
   enableExperimentalFriendClauses: InputConfigOption[Boolean] = InputConfigOption("enableExperimentalFriendClauses", None),
   assertTimeout: InputConfigOption[Int] = InputConfigOption("assertTimeout", None),
+  dependencyAnalysis: InputConfigOption[String] = InputConfigOption("dependencyAnalysis", None),
+  enableUnsatCores: InputConfigOption[Boolean] = InputConfigOption("enableUnsatCores", None),
+  disableTerminationPlugin: InputConfigOption[Boolean] = InputConfigOption("disableTerminationPlugin", None),
+  numberOfErrorsToReport: InputConfigOption[Int] = InputConfigOption("numberOfErrorsToReport", None),
 ) {
   /** Derived field: extracts just the files from cutInputWithIdxs */
   val cutInput: InputConfigOption[List[File]] = cutInputWithIdxs.map(_.map(_._1))
@@ -563,6 +590,10 @@ case class InputConfig(
     disableSetAxiomatization = disableSetAxiomatization orElse other.disableSetAxiomatization,
     enableExperimentalFriendClauses = enableExperimentalFriendClauses orElse other.enableExperimentalFriendClauses,
     assertTimeout = assertTimeout orElse other.assertTimeout,
+    dependencyAnalysis = dependencyAnalysis orElse other.dependencyAnalysis,
+    enableUnsatCores = enableUnsatCores orElse other.enableUnsatCores,
+    disableTerminationPlugin = disableTerminationPlugin orElse other.disableTerminationPlugin,
+    numberOfErrorsToReport = numberOfErrorsToReport orElse other.numberOfErrorsToReport,
   )
 
   /** Merges this config with another, combining values according to Config.merge semantics.
@@ -668,6 +699,10 @@ case class InputConfig(
         case (l, None) => l
         case (None, r) => r
       }),
+      dependencyAnalysis = dependencyAnalysis orElse other.dependencyAnalysis,
+      enableUnsatCores = enableUnsatCores orElse other.enableUnsatCores,
+      disableTerminationPlugin = disableTerminationPlugin orElse other.disableTerminationPlugin,
+      numberOfErrorsToReport = numberOfErrorsToReport orElse other.numberOfErrorsToReport,
     )
   }
 
@@ -975,7 +1010,11 @@ case class InputConfig(
     moreJoins = moreJoins.value.getOrElse(ConfigDefaults.DefaultMoreJoins),
     enableExperimentalFriendClauses = enableExperimentalFriendClauses.value.getOrElse(false),
     assertTimeout = assertTimeout.value,
-  )
+    dependencyAnalysis = dependencyAnalysis.value.orElse(ConfigDefaults.DefaultDependencyAnalysis),
+    enableUnsatCores = enableUnsatCores.value.getOrElse(false),
+    disableTerminationPlugin = disableTerminationPlugin.value.getOrElse(false),
+    numberOfErrorsToReport = numberOfErrorsToReport.value.orElse(ConfigDefaults.DefaultNumberOfErrorsToReport),
+    )
 }
 
 object InputConfig {
@@ -1099,6 +1138,10 @@ trait RawConfig {
     moreJoins = baseConfig.moreJoins,
     enableExperimentalFriendClauses = baseConfig.enableExperimentalFriendClauses,
     assertTimeout = baseConfig.assertTimeout,
+    dependencyAnalysis = baseConfig.dependencyAnalysis,
+    enableUnsatCores = baseConfig.enableUnsatCores,
+    disableTerminationPlugin = baseConfig.disableTerminationPlugin,
+    numberOfErrorsToReport = baseConfig.numberOfErrorsToReport,
   )
 }
 
@@ -1725,6 +1768,34 @@ class ScallopGobraConfig(arguments: Seq[String], isInputOptional: Boolean = fals
     noshort = true,
   )
 
+  val dependencyAnalysis: ScallopOption[String] = opt[String](
+    name = "dependencyAnalysis",
+    descr = "Enable dependency analysis and set the commands (separated by ;) to be executed after verification. Available are `interactive` and all commands supported by the interactive CLI tool.",
+    default = ConfigDefaults.DefaultDependencyAnalysis,
+    noshort = true
+  )
+
+  val enableUnsatCores: ScallopOption[Boolean] = opt[Boolean](
+    name = "enableUnsatCores",
+    descr = "Enable UNSAT cores",
+    default = Some(ConfigDefaults.DefaultEnableUnsatCores),
+    noshort = true
+  )
+
+  val disableTerminationPlugin: ScallopOption[Boolean] = opt[Boolean](
+    name = "disableTerminationPlugin",
+    descr = "Disable termination checks",
+    default = Some(ConfigDefaults.DefaultDisableTerminationPlugin),
+    noshort = true
+  )
+
+  val numberOfErrorsToReport: ScallopOption[Int] = opt[Int](
+    name = "numberOfErrorsToReport",
+    descr = "Number of errors per member before the verifier stops. If this number is set to 0, all errors are reported.",
+    default = ConfigDefaults.DefaultNumberOfErrorsToReport,
+    noshort = true
+  )
+
   // Required by Scallop before accessing option values
   verify()
 
@@ -1781,6 +1852,10 @@ class ScallopGobraConfig(arguments: Seq[String], isInputOptional: Boolean = fals
     disableSetAxiomatization = toInputConfigOption(disableSetAxiomatization),
     enableExperimentalFriendClauses = toInputConfigOption(enableExperimentalFriendClauses),
     assertTimeout = toInputConfigOption(assertTimeout),
+    dependencyAnalysis = toInputConfigOption(dependencyAnalysis),
+    enableUnsatCores = toInputConfigOption(enableUnsatCores),
+    disableTerminationPlugin = toInputConfigOption(disableTerminationPlugin),
+    numberOfErrorsToReport= toInputConfigOption(numberOfErrorsToReport),
   )
 
   /** Converts a ScallopOption to an InputConfigOption using the option's name and value.

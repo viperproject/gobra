@@ -9,15 +9,19 @@ package viper.gobra.translator.encodings.interfaces
 import org.bitbucket.inkytonik.kiama.==>
 import viper.gobra.ast.internal.theory.{Comparability, TypeHead}
 import viper.gobra.ast.{internal => in}
-import viper.gobra.reporting.{ComparisonError, ComparisonOnIncomparableInterfaces, DiamondError, DynamicValueNotASubtypeReason, SafeTypeAssertionsToInterfaceNotSucceedingReason, Source, TypeAssertionError}
+import viper.gobra.dependencyAnalysis.ImplProofDependencyAnalysisSourceInfo
+import viper.gobra.reporting.Source.Parser.DAEnhancedInfo
+import viper.gobra.reporting._
 import viper.gobra.theory.Addressability
 import viper.gobra.theory.Addressability.{Exclusive, Shared}
 import viper.gobra.translator.Names
-import viper.gobra.translator.encodings.combinators.LeafTypeEncoding
 import viper.gobra.translator.context.Context
+import viper.gobra.translator.encodings.combinators.LeafTypeEncoding
 import viper.gobra.translator.util.FunctionGenerator
 import viper.gobra.translator.util.ViperWriter.CodeWriter
 import viper.gobra.util.{Algorithms, Violation}
+import viper.silver.ast.utility.ViperStrategy
+import viper.silver.dependencyAnalysis._
 import viper.silver.plugin.standard.termination
 import viper.silver.verifier.ErrorReason
 import viper.silver.{ast => vpr}
@@ -26,10 +30,9 @@ import scala.collection.SortedSet
 
 class InterfaceEncoding extends LeafTypeEncoding {
 
-  import viper.gobra.translator.util.ViperWriter.CodeLevel._
-  import viper.gobra.translator.util.ViperWriter.MemberWriter
-  import viper.gobra.translator.util.ViperWriter.{MemberLevel => ml}
   import viper.gobra.translator.util.TypePatterns._
+  import viper.gobra.translator.util.ViperWriter.CodeLevel._
+  import viper.gobra.translator.util.ViperWriter.{MemberWriter, MemberLevel => ml}
 
   private val interfaces: InterfaceComponent = new InterfaceComponentImpl
   private val types: TypeComponent = new TypeComponentImpl
@@ -188,17 +191,22 @@ class InterfaceEncoding extends LeafTypeEncoding {
       case in.ToInterface(exp :: ctx.Interface(_), _) =>
         goE(exp)
 
-      case n@ in.ToInterface(exp, _) =>
+      case n@ in.ToInterface(exp, toType) =>
         val (pos, info, errT) = n.vprMeta
+
+        val depAnJoinInfo = vpr.MakeInfoPair(
+          SimpleDependencyAnalysisJoin(ImplProofDependencyAnalysisSourceInfo(exp.typ, toType), JoinType.Sink, EdgeType.Down, assertOnly=true),
+          AdditionalAssertionNode())
+        val dependencyAnalysisEnhancedInfo = vpr.MakeInfoPair(info, depAnJoinInfo)
         if (Comparability.comparable(exp.typ)(ctx.lookup).isDefined) {
           for {
             dynValue <- goE(exp)
             typ = types.typeToExpr(exp.typ)(pos, info, errT)(ctx)
-          } yield boxInterface(dynValue, typ)(pos, info, errT)(ctx)
+          } yield boxInterface(dynValue, typ)(pos, dependencyAnalysisEnhancedInfo, errT)(ctx)
         } else {
           for {
             dynValue <- goE(exp)
-          } yield toInterfaceFunc(Vector(dynValue), exp.typ)(pos, info, errT)(ctx)
+          } yield toInterfaceFunc(Vector(dynValue), exp.typ)(pos, dependencyAnalysisEnhancedInfo, errT)(ctx)
         }
 
       case n@ in.IsBehaviouralSubtype(subtype, supertype) =>
@@ -697,6 +705,7 @@ class InterfaceEncoding extends LeafTypeEncoding {
     Violation.violation(p.results.size == 1, s"expected a single result, but got ${p.results}")
 
     val (pos, info: Source.Verifier.Info, errT) = p.vprMeta
+    val infoWithInternalDepType = vpr.MakeInfoPair(info, DependencyTypeInfo.getInternalDepTypeInfo)
 
     val pProxy = Names.InterfaceMethod.origin(p.name)
 
@@ -720,7 +729,7 @@ class InterfaceEncoding extends LeafTypeEncoding {
       val fullArgs = valueOf(recv, impl)(pos, info, errT)(ctx) +: args
       val call = vpr.FuncApp(funcname = proofName(impl, proxy, pProxy), fullArgs)(pos, info, typ = resultType, errT)
       // typeOf(i) == T ==> result == proof_T_I_F(valueOf(itf, T), args)
-      vpr.Implies(lhs, vpr.EqCmp(result, call)(pos, info, errT))(pos, info, errT)
+      vpr.Implies(lhs, vpr.EqCmp(result, call)(pos, infoWithInternalDepType, errT))(pos, infoWithInternalDepType, errT)
     }
 
     val fixResultvar = (x: vpr.Exp) => {
@@ -754,10 +763,19 @@ class InterfaceEncoding extends LeafTypeEncoding {
   private def functionProof(p: in.PureMethodSubtypeProof)(ctx: Context): MemberWriter[vpr.Function] = {
     Violation.violation(p.results.size == 1, s"expected a single result, but got ${p.results}")
 
+    val depAnJoinInfo = SimpleDependencyAnalysisJoin(ImplProofDependencyAnalysisSourceInfo(p.receiver.typ, p.superT), JoinType.Source, EdgeType.Down, assertOnly=true)
+
     val itfSymb = ctx.lookup(p.superProxy).asInstanceOf[in.PureMethod]
     val vItfFun = ctx.defaultEncoding.pureMethod(itfSymb)(ctx).res
 
-    val body = p.body.getOrElse(in.PureMethodCall(p.receiver, p.subProxy, p.args, p.results.head.typ, false)(p.info))
+    // everything that depends on the impl proof should depend on any proof obligation in the impl proof -> every assertion node is a join node
+    val daEnhancedInfo =
+      if (p.body.isDefined)
+        DAEnhancedInfo(depAnJoinInfo, p.info)
+      else
+        DAEnhancedInfo(vpr.MakeInfoPair(DependencyTypeInfo.getInternalDepTypeInfo, depAnJoinInfo), p.info) // generated impl proofs are additionally marked internal
+
+    val body = p.body.getOrElse(in.PureMethodCall(p.receiver, p.subProxy, p.args, p.results.head.typ, false)(daEnhancedInfo))
 
     val pureMethodDummy = ctx.defaultEncoding.pureMethod(in.PureMethod(
       receiver = p.receiver,
@@ -781,7 +799,11 @@ class InterfaceEncoding extends LeafTypeEncoding {
     }
 
     val (pos, info, errT) = p.vprMeta
-    pureMethodDummy.map(res => res.copy(pres = pres, posts = posts)(pos, info, errT))
+
+    pureMethodDummy.map(res => res.copy(pres = pres,
+      posts = posts.flatMap(_.topLevelConjuncts).map(p => p.withMeta(p.pos, vpr.MakeInfoPair(depAnJoinInfo, p.info), p.errT)),
+      body = res.body.map(b => b.withMeta(b.pos, vpr.MakeInfoPair(b.info, depAnJoinInfo), b.errT))
+    )(pos, info, errT))
   }
 
   /**
@@ -797,12 +819,21 @@ class InterfaceEncoding extends LeafTypeEncoding {
     val itfSymb = ctx.lookup(p.superProxy).asInstanceOf[in.Method]
     val vItfMeth = ctx.defaultEncoding.method(itfSymb)(ctx).res
 
+    val depAnJoinInfo = SimpleDependencyAnalysisJoin(ImplProofDependencyAnalysisSourceInfo(p.receiver.typ, p.superT), JoinType.Source, EdgeType.Down, assertOnly=true)
+
+    // everything that depends on the impl proof should depend on any proof obligation in the impl proof -> every assertion node is a join node
+    val daEnhancedInfo =
+      if (p.body.isDefined)
+        DAEnhancedInfo(depAnJoinInfo, p.info)
+      else
+        DAEnhancedInfo(vpr.MakeInfoPair(DependencyTypeInfo.getInternalDepTypeInfo, depAnJoinInfo), p.info) // generated impl proofs are additionally marked internal
+
     val body = p.body match {
       case Some(b) => b.toMethodBody
       case _ =>
         val targets = p.results.map(out => in.LocalVar(out.id, out.typ)(out.info))
-        val call = in.MethodCall(targets, p.receiver, p.subProxy, p.args)(p.info)
-        in.Block(Vector.empty, Vector(call))(p.info).toMethodBody
+        val call = in.MethodCall(targets, p.receiver, p.subProxy, p.args)(daEnhancedInfo)
+        in.Block(Vector.empty, Vector(call))(daEnhancedInfo).toMethodBody
     }
 
     val methodDummy = ctx.defaultEncoding.method(in.Method(
@@ -829,9 +860,24 @@ class InterfaceEncoding extends LeafTypeEncoding {
     }
 
     val (pos, info, errT) = p.vprMeta
-    methodDummy.map(res => res.copy(pres = pres, posts = posts)(pos, info, errT))
+
+    attachJoinInfoToBody(methodDummy.map(res => res.copy(pres = pres,
+      posts = posts.flatMap(_.topLevelConjuncts).map(p => p.withMeta(p.pos, vpr.MakeInfoPair(depAnJoinInfo, p.info), p.errT))
+    )(pos, info, errT)), depAnJoinInfo)
   }
 
+  // TODO ake: this is super hacky. Find another way to attach the join info.
+  private def attachJoinInfoToBody(method: MemberWriter[vpr.Method], joinInfo: vpr.Info): MemberWriter[vpr.Method] = {
+    method.map(res => res.copy(body = res.body.map(b =>
+      ViperStrategy.Slim({
+        case stmt: vpr.Stmt =>
+          stmt.withMeta(stmt.pos, vpr.MakeInfoPair(stmt.info, joinInfo), stmt.errT)
+        case exp: vpr.Exp =>
+          exp.withMeta(exp.pos, vpr.MakeInfoPair(exp.info, joinInfo), exp.errT)
+      }).forceCopy().execute(b).asInstanceOf[vpr.Seqn]
+    ))(res.pos, res.info, res.errT)
+    )
+  }
 
   /**
     * Instantiates a condition of a spec from an interface I for an implementation T.
@@ -869,8 +915,8 @@ class InterfaceEncoding extends LeafTypeEncoding {
     }
 
 
-    val (pos, info, errT) = src.vprMeta
-    changedFuncs.withMeta(pos, info, errT)
+//    val (pos, info, errT) = src.vprMeta
+    changedFuncs.withMeta(exp.pos, exp.info, exp.errT) // TODO ake: clarify
   }
 
   private def proofName(subType: in.Type, subProxy: in.MemberProxy, supperProxy: in.MemberProxy): String =

@@ -22,7 +22,7 @@ import viper.gobra.reporting.{DesugaredMessage, Source}
 import viper.gobra.theory.Addressability
 import viper.gobra.translator.Names
 import viper.gobra.util.Violation.violation
-import viper.gobra.util.{BackendAnnotation, Computation, Constants, DesugarWriter, GobraExecutionContext, Violation}
+import viper.gobra.util._
 
 import java.nio.file.Paths
 import java.util.concurrent.atomic.AtomicLong
@@ -2005,6 +2005,8 @@ object Desugar extends LazyLogging {
 
           case p: PClosureImplProof => closureImplProofD(ctx)(p)
 
+          case n: PAnnotatedStmt => goS(n.stmt)
+
           case _ => ???
         }
       }
@@ -2050,7 +2052,7 @@ object Desugar extends LazyLogging {
             case c => violation(s"This case should be unreachable, but got $c")
           }
           name = idName(bId, info)
-        } yield in.LocalVar(name, typ)(Source.Parser.Internal)
+        } yield in.LocalVar(name, typ)(meta(left.head, info))
 
         context = (bind, assign) match {
           case (Some(id), Some(v)) =>
@@ -2862,6 +2864,9 @@ object Desugar extends LazyLogging {
           case PBitNegation(exp) => for {e <- go(exp)} yield in.BitNeg(e)(src)
 
           case l: PLiteral => litD(ctx, info)(l)
+
+          case PAnnotatedExp(exp, _) =>
+            exprD(ctx, info)(exp)
 
           case PUnfolding(acc, op) =>
             val dAcc = specificationD(ctx, info)(acc).asInstanceOf[in.Access]
@@ -3734,7 +3739,7 @@ object Desugar extends LazyLogging {
           args = Vector.empty,
           results = Vector.empty,
           pres = pres,
-          posts = posts.map(_.withInfo(src)),
+          posts = posts,
           terminationMeasures = Vector(terminationMeasure),
           backendAnnotations = Vector.empty,
           body = Some(in.MethodBody.empty(src))
@@ -4959,6 +4964,8 @@ object Desugar extends LazyLogging {
                 in.ExprAssertion(in.PureForall(newVars, newTriggers, exprBody)(src))(src)
               case _ => in.SepForall(newVars, newTriggers, newBody)(src)
             }
+
+        case PAnnotatedExp(e, _) => assertionD(ctx, info)(e)
 
         case _ => exprD(ctx, info)(n) map (in.ExprAssertion(_)(src)) // a boolean expression
       }

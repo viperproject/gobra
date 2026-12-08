@@ -77,6 +77,7 @@ trait GhostWellDef { this: TypeInfoImpl =>
       |  _: PEmptyStmt
       |  _: PBlock
       |  _: PSeq
+      |  _: PAnnotatedStmt
       |  _: PExpressionStmt
       |  _: POutline
       |  _: PCritical
@@ -119,6 +120,7 @@ trait GhostWellDef { this: TypeInfoImpl =>
        | _: PBinaryExp[_,_]
        | _: PUnfolding
        | _: PAsserting
+       | _: PAnnotatedExp
        | _: PLength
        | _: PCapacity
        | _: PLiteral

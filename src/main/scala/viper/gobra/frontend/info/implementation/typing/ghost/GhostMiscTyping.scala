@@ -43,6 +43,8 @@ trait GhostMiscTyping extends BaseTyping { this: TypeInfoImpl =>
       }
     }
 
+    case _: PAnnotation => noMessages
+
     case ax: PDomainAxiom =>
       assignableTo.errors(exprType(ax.exp), BooleanT, false)(ax) ++ isPureExpr(ax.exp)
 
@@ -137,6 +139,7 @@ trait GhostMiscTyping extends BaseTyping { this: TypeInfoImpl =>
 
     case _: PImplementationProofPredicateAlias => UnknownType
     case _: PBackendAnnotation => UnknownType
+    case _: PAnnotation => UnknownType
   }
 
   private[typing] def ghostMemberType(typeMember: GhostTypeMember): Type = typeMember match {

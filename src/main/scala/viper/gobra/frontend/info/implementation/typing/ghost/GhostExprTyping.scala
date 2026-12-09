@@ -263,16 +263,18 @@ trait GhostExprTyping extends BaseTyping { this: TypeInfoImpl =>
   /**
     * Relational constructs (`low`, `lowContext`, `rel`) denote a single value for all executions under
     * consideration. Thus, they may only occur in positions where such a value is meaningful: contracts and assertions
-    * of non-pure members, loop invariants, predicate bodies, and conditions of ghost if-statements. Elsewhere, the SIF encodings used to silently replace
-    * them by `true` (see issue #846).
+    * of non-pure members, loop invariants, predicate bodies, and conditions of ghost if-statements.
+    * As values of ghost variables and results, they would be meaningful, but Viper's SIF plugin encodes them
+    * incorrectly there (see issue #846). They are rejected until that is fixed.
     */
   private[typing] def relationalPositionMessages(n: PNode): Messages =
     relationalPositionError(n).map(msg => error(n, msg)).getOrElse(noMessages)
 
   private def relationalPositionError(n: PNode): Option[String] = {
-    val valuePositionMsg = "relational expressions (low, lowContext, rel) are only supported " +
-      "in assertions and in conditions of ghost if-statements, but not as values of (ghost) variables or of " +
-      "conditions of non-ghost statements"
+    val conditionMsg = "relational expressions (low, lowContext, rel) are only supported " +
+      "in assertions and in conditions of ghost if-statements, but not in conditions of non-ghost statements"
+    val valuePositionMsg = "relational expressions (low, lowContext, rel) cannot be used as values of (ghost) " +
+      "variables or results yet, due to a bug in Viper's SIF plugin, which encodes them incorrectly there"
     val nonHyperPureMsg = "relational expressions (low, lowContext, rel) cannot occur in " +
       "the body of a pure function or method"
     val nonHyperPureContractMsg = "relational expressions (low, lowContext, rel) are not " +
@@ -301,8 +303,8 @@ trait GhostExprTyping extends BaseTyping { this: TypeInfoImpl =>
         // a relational condition denotes the same value in all executions. Thus, branching on it in ghost code
         // amounts to a case split in the proof that does not require the branch condition to be low.
         case c: PIfClause if c.condition == child && isEnclosingGhost(c) => None
-        case _: PAssignment | _: PAssignmentWithOp | _: PShortVarDecl | _: PVarDecl | _: PIfClause | _: PForStmt |
-             _: PExpressionStmt | _: PSendStmt => Some(valuePositionMsg)
+        case _: PAssignment | _: PAssignmentWithOp | _: PShortVarDecl | _: PVarDecl => Some(valuePositionMsg)
+        case _: PIfClause | _: PForStmt | _: PExpressionStmt | _: PSendStmt => Some(conditionMsg)
         case _: PStatement | _: PMember => None
         case _ => go(p)
       }

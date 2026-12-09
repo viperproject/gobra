@@ -5,7 +5,8 @@ package issue000846
 
 // ##(--hyperMode)
 
-// `low` is a relational assertion, not a value: it cannot be returned by an ordinary ghost function.
+// Returning `low(x)` from a ghost function is rejected for now: Viper's SIF plugin encodes relational
+// expressions incorrectly when they are assigned to variables.
 ghost
 ensures res
 decreases

@@ -5,6 +5,6 @@ A subset of [VerifiedSCION](https://github.com/viperproject/VerifiedSCION), take
 It is verified by `ScionTests` (`src/test/scala/viper/gobra/ProjectTests.scala`).
 
 Only the packages `pkg/slayers/path{,/empty,/onehop,/epic}` and their transitive imports are included.
-Files are copied unmodified (licensed under Apache 2.0, see `LICENSE`), except that build files and non-Go
-files were dropped. To include another package, copy it and its imports from the commit above and add it to
+Files are copied unmodified (licensed under Apache 2.0, see `LICENSE`). Only files Gobra reads are kept: `.gobra`
+files and `.go` files with the `// +gobra` header (the config sets `only_files_with_header`); everything else was dropped. To include another package, copy it and its imports from the commit above and add it to
 `ScionTests.packages`.

@@ -6,7 +6,9 @@ package relpredor01
 // ##(--hyperMode)
 
 // The SIF plugin's encoding of relational predicates does not yet match the expected behavior;
-// the deviations are marked with UnexpectedOutput and MissingOutput.
+// the deviations are marked with UnexpectedOutput and MissingOutput:
+//  - viperproject/silver#951: a disjunction with a unary side in a predicate body is dropped from its low part.
+//  - viperproject/silver#952: `unfolding Q in low(e)` in a predicate body loses `low(e)`.
 
 // A non-relational disjunct in a relational predicate is a premise for the other disjunct; it must not weaken
 // the predicate to `true`. Lowness of arrays is split into the lowness of the elements, which yields this shape.
@@ -23,21 +25,21 @@ requires h.MemLow()
 func (h *H) Use() {
 	unfold h.MemLow()
 	unfold h.Mem()
-	//:: UnexpectedOutput(assert_error:assertion_error, /gobra/issue/1147/)
+	//:: UnexpectedOutput(assert_error:assertion_error, /silver/issue/952/)
 	assert low(h.E) && low(h.M[0]) && low(h.M)
 }
 
 requires h.Mem() && unfolding h.Mem() in low(h.E)
 func (h *H) FoldSecret() {
 	//:: ExpectedOutput(assert_error:assertion_error)
-	//:: MissingOutput(assert_error:assertion_error, /gobra/issue/1147/)
+	//:: MissingOutput(assert_error:assertion_error, /silver/issue/952/)
 	fold h.MemLow()
 }
 
 requires acc(x) && *x > 0
 func FoldPos(x *int) {
 	//:: ExpectedOutput(assert_error:assertion_error)
-	//:: MissingOutput(assert_error:assertion_error, /gobra/issue/1147/)
+	//:: MissingOutput(assert_error:assertion_error, /silver/issue/951/)
 	fold LowIfPos(x)
 }
 
@@ -50,9 +52,9 @@ func FoldNonPos(x *int) {
 requires LowIfPos(x)
 func UsePos(x *int) {
 	unfold LowIfPos(x)
-	//:: UnexpectedOutput(assert_error:assertion_error, /gobra/issue/1147/)
+	//:: UnexpectedOutput(assert_error:assertion_error, /silver/issue/951/)
 	assert *x <= 0 || low(*x)
 	//:: ExpectedOutput(assert_error:assertion_error)
-	//:: MissingOutput(assert_error:assertion_error, /gobra/issue/1147/)
+	//:: MissingOutput(assert_error:assertion_error, /silver/issue/951/)
 	assert low(*x)
 }

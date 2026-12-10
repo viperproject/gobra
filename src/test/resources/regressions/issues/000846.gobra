@@ -1,0 +1,16 @@
+// Any copyright is dedicated to the Public Domain.
+// http://creativecommons.org/publicdomain/zero/1.0/
+
+package issue000846
+
+// ##(--hyperMode)
+
+// Returning `low(x)` from a ghost function is rejected for now: Viper's SIF plugin encodes relational
+// expressions incorrectly when they are assigned to variables (viperproject/silver#950).
+ghost
+ensures res
+decreases
+func test(x int) (res bool) {
+	//:: ExpectedOutput(type_error)
+	return low(x)
+}

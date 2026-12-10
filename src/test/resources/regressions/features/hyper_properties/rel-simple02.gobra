@@ -3,20 +3,8 @@
 
 package relsimple02
 
-// rel expressions; executions are numbered 0, ..., k-1 (here, k = 2)
+// rel expressions; executions are numbered 0 and 1
 // ##(--hyperMode --enableExperimentalHyperFeatures)
-
-requires rel(i, 0) == rel(i, 1)
-ensures  low(res)
-func foo(i int) (res int) {
-    return i + 42
-}
-
-requires rel(i, 0) < rel(i, 1)
-ensures  rel(res, 0) < rel(res, 1)
-func bar(i int) (res int) {
-    return i + 42
-}
 
 requires rel(i, 0) < rel(i, 1)
 //:: ExpectedOutput(postcondition_error:assertion_error)

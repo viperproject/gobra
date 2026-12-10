@@ -80,8 +80,6 @@ class AssertionEncoding(config: Config) extends Encoding {
       } yield withSrc(vpr.Asserting(a, e), as)
 
     // When hyperMode is disabled, the definitions of relational operators become trivial for a single execution
-    // without hyper mode, we verify a single execution, in which every expression is trivially low
-    // When hyperMode is disabled, the definitions of relational operators become trivial for a single execution
     case n: in.Low if !config.hyperMode =>
       // in a single execution, every expression is trivially low
       unit(withSrc(vpr.TrueLit(), n))

@@ -7,17 +7,20 @@ package execquant01
 
 // Execution quantifiers range over the executions 0 and 1; they are unrolled.
 
+requires active(0) && active(1)
 decreases
 hyperfunc AllAgreeWithFirst(x int) bool {
 	return forall i exec :: rel(x, 0) == rel(x, i)
 }
 
+requires active(0) && active(1)
 requires AllAgreeWithFirst(x)
 ensures  low(x)
 func FromFirst(x int) {}
 
 // Execution variables can be used in rel, as arguments of type exec, and in comparisons, and they can be mixed with
 // ordinary bound variables.
+requires active(0) && active(1)
 requires forall i exec :: rel(x, i) >= 0
 ensures  forall i exec, j exec :: i != j ==> rel(r, i) + rel(r, j) >= 0
 func NonNegative(x int) (r int) {

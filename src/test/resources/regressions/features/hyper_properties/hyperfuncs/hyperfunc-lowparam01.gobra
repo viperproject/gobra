@@ -8,12 +8,14 @@ package hyperfunclowparam01
 // A precondition `low(c)` on a hyperfunc parameter is an ordinary precondition: call sites must establish it, and the
 // body can rely on it. The parameter still has a value per execution, so a non-boolean body refers to it with
 // `rel(c, i)`; with `low(c)`, every execution gives the same value.
+requires active(0) && active(1)
 requires low(c)
 decreases
 hyperfunc ScaledDiff(x int, c int) int {
 	return rel(c, 0) * (rel(x, 0) - rel(x, 1))
 }
 
+requires active(0) && active(1)
 requires low(c)
 ensures ScaledDiff(res, 1) == ScaledDiff(x, c)
 func Scale(x int, c int) (res int) {
@@ -21,6 +23,7 @@ func Scale(x int, c int) (res int) {
 }
 
 // The call site does not establish `low(c)`.
+requires active(0) && active(1)
 func BadCall(x int, c int) {
 	//:: ExpectedOutput(precondition_error:assertion_error)
 	assert ScaledDiff(x, c) == ScaledDiff(x, c)
@@ -28,6 +31,7 @@ func BadCall(x int, c int) {
 
 // A recursive hyperfunc with a public bound: the number of positions below n at which s differs in the executions
 // (the Hamming distance used for neighbouring datasets in differential privacy).
+requires active(0) && active(1)
 requires low(n) && 0 <= n && n <= len(s)
 decreases n
 hyperfunc Hamming(s seq[int], n int) int {
@@ -35,6 +39,7 @@ hyperfunc Hamming(s seq[int], n int) int {
 }
 
 ghost
+requires active(0) && active(1)
 requires 2 <= len(s) && low(len(s)) && low(s[0])
 ensures Hamming(s, 2) <= 1
 decreases
@@ -44,6 +49,7 @@ func FirstLow(s seq[int]) {
 }
 
 ghost
+requires active(0) && active(1)
 requires 1 <= len(s) && low(len(s))
 //:: ExpectedOutput(postcondition_error:assertion_error)
 ensures Hamming(s, 1) == 0

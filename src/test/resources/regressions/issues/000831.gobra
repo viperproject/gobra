@@ -6,6 +6,7 @@ package issue000883
 // ##(--hyperMode --enableExperimentalHyperFeatures)
 
 // Converting a literal string to a []byte yields a slice with low length and low contents.
+requires active(0) && active(1)
 ensures acc(res)
 ensures low(len(res))
 ensures forall i int :: { res[i] } 0 <= i && i < rel(len(res), 0) && low(i) ==> low(res[i])
@@ -14,6 +15,7 @@ func test1() (res []byte) {
 }
 
 // Converting a low string to a []byte yields a slice with low length and low contents.
+requires active(0) && active(1)
 requires low(s)
 ensures  acc(res)
 ensures  low(len(res))

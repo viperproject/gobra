@@ -23,6 +23,7 @@ func caseSplit(x, y int) {
 	}
 }
 
+requires active(0) && active(1)
 func relCondition(t int) {
 	ghost if rel(t, 0) < rel(t, 1) {
 		assert !low(t)

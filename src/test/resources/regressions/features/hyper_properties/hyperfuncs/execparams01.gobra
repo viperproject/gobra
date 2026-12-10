@@ -9,52 +9,62 @@ package execparams01
 // same value in all executions and can select executions in `rel` and in calls to other hyperfuncs.
 
 // `x` agrees in the executions `i` and `j`
+requires active(i) && active(j)
 decreases
 hyperfunc Agree(x any, i, j exec) bool {
 	return rel(x, i) === rel(x, j)
 }
 
 // A two-execution definition with execution parameters, applied to selected pairs of executions.
+requires active(i) && active(j)
 decreases
 hyperfunc NonInterfAt(input, output any, i, j exec) bool {
 	return Agree(input, i, j) ==> Agree(output, i, j)
 }
 
 // The order of the arguments matters for asymmetric relations.
+requires active(i) && active(j)
 decreases
 hyperfunc Le(x int, i, j exec) bool {
 	return rel(x, i) <= rel(x, j)
 }
 
+requires active(0) && active(1)
 requires Le(x, 0, 1)
 //:: ExpectedOutput(postcondition_error:assertion_error)
 ensures  Le(x, 1, 0)
 func Reversed(x int) {}
 
 // Repeated executions: a relation on an execution and itself.
+requires active(1)
 ensures Agree(x, 1, 1) && NonInterfAt(x, y, 1, 1)
 func Diagonal(x, y int) {}
 
 // Execution parameters can be quantified over, and they can be compared.
+requires active(0) && active(1)
 decreases
 hyperfunc AllPairs(x int) bool {
 	return forall i exec, j exec :: i != j ==> Agree(x, i, j)
 }
 
+requires active(0) && active(1)
 requires AllPairs(x)
 ensures  low(x)
 func FromAllPairs(x int) {}
 
+requires active(0) && active(1)
 requires low(x)
 ensures  AllPairs(x)
 func ToAllPairs(x int) {}
 
 // An execution parameter can be passed on, and compared with literals.
+requires active(0) && active(i)
 decreases
 hyperfunc AgreeWithFirst(x int, i exec) bool {
 	return i == 0 || Agree(x, 0, i)
 }
 
+requires active(0) && active(1)
 requires forall i exec :: AgreeWithFirst(x, i)
 ensures  low(x)
 func FromFirst(x int) {}

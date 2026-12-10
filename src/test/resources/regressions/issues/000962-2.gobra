@@ -9,17 +9,20 @@ package issue000962
 
 type UDPAddr struct { Port int }
 
+requires active(0)
 decreases
 hyperfunc (a UDPAddr) GetPortHyper1() int {
 	return rel(a.Port, 0)
 }
 
+requires active(0)
 requires acc(a)
 decreases
 hyperfunc (a *UDPAddr) GetPortHyper2() int {
 	return rel(a.Port, 0)
 }
 
+requires active(0) && active(1)
 requires low(a.Port)
 ensures  a.GetPortHyper1() == a.Port
 func Use(a UDPAddr) {}

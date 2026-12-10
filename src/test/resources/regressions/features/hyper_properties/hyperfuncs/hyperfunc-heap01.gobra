@@ -51,6 +51,7 @@ func (p *Person) UpdateIDBad(id int) {
 
 // The contents of a slice are low. The quantified variable `i` denotes the same index in all executions, and the
 // bound refers to the length in execution 0, since the length of `s` may differ between executions.
+requires active(0)
 requires forall i int :: { &s[i] } 0 <= i && i < len(s) ==> acc(&s[i])
 decreases
 hyperfunc LowContents(s []int) bool {
@@ -58,6 +59,7 @@ hyperfunc LowContents(s []int) bool {
 		forall i int :: { &s[i] } 0 <= i && i < rel(len(s), 0) ==> low(s[i])
 }
 
+requires active(0) && active(1)
 requires forall i int :: { &s[i] } 0 <= i && i < len(s) ==> acc(&s[i], 1/2)
 requires LowContents(s)
 ensures  forall i int :: { &s[i] } 0 <= i && i < len(s) ==> acc(&s[i], 1/2)

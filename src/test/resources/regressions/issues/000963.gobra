@@ -29,6 +29,7 @@ pure func (a *UDPAddr) GetIPByte(i int) byte {
 }
 
 // 1. `IP` is low
+requires active(0)
 requires a.Mem()
 decreases
 hyperfunc (a *UDPAddr) IsLow() bool {
@@ -37,12 +38,14 @@ hyperfunc (a *UDPAddr) IsLow() bool {
 }
 
 // 2. If `IP` has at least one element, the first element is low
+requires active(0)
 requires a.Mem()
 decreases
 hyperfunc (a *UDPAddr) FirstIsLow() bool {
 	return low(a.GetIPLen()) && (rel(a.GetIPLen(), 0) > 0 ==> low(a.GetIPByte(0)))
 }
 
+requires active(0) && active(1)
 requires a.Mem() && a.IsLow()
 ensures  a.Mem() && a.FirstIsLow()
 func Use(a *UDPAddr) {

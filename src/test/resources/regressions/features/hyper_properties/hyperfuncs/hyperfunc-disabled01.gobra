@@ -1,0 +1,21 @@
+// Any copyright is dedicated to the Public Domain.
+// http://creativecommons.org/publicdomain/zero/1.0/
+
+package hyperfuncdisabled01
+
+// Without hyper mode, there is a single execution: hyperfuncs are encoded as ordinary functions, in which `low` is
+// `true` and `active(i)` is `i == 0`.
+// ##(--experimentalHyperfuncs)
+
+decreases
+hyperfunc NonInterf(input, output any) bool {
+	return low(input) ==> low(output)
+}
+
+ensures NonInterf(input, output)
+func Abstract(input int) (output int)
+
+func client() {
+	x := Abstract(1)
+}
+

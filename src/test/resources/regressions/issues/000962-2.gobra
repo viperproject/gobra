@@ -1,0 +1,25 @@
+// Any copyright is dedicated to the Public Domain.
+// http://creativecommons.org/publicdomain/zero/1.0/
+
+package issue000962
+
+// ##(--hyperMode --enableExperimentalHyperFeatures --experimentalHyperfuncs)
+
+// The value of a field in one execution.
+
+type UDPAddr struct { Port int }
+
+decreases
+hyperfunc (a UDPAddr) GetPortHyper1() int {
+	return rel(a.Port, 0)
+}
+
+requires acc(a)
+decreases
+hyperfunc (a *UDPAddr) GetPortHyper2() int {
+	return rel(a.Port, 0)
+}
+
+requires low(a.Port)
+ensures  a.GetPortHyper1() == a.Port
+func Use(a UDPAddr) {}

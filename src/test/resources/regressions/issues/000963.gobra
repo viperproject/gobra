@@ -1,0 +1,52 @@
+// Any copyright is dedicated to the Public Domain.
+// http://creativecommons.org/publicdomain/zero/1.0/
+
+package issue000963
+
+// ##(--hyperMode --enableExperimentalHyperFeatures --experimentalHyperfuncs)
+
+// `rel(e, i)` refers to the value of `e` in execution `i`, also in hyperfuncs.
+
+type UDPAddr struct {
+	IP []byte
+}
+
+pred (a *UDPAddr) Mem() {
+	acc(a, 1/2) && acc(a.IP)
+}
+
+requires a.Mem()
+decreases
+pure func (a *UDPAddr) GetIPLen() int {
+	return unfolding a.Mem() in len(a.IP)
+}
+
+requires a.Mem()
+requires 0 <= i && i < a.GetIPLen()
+decreases
+pure func (a *UDPAddr) GetIPByte(i int) byte {
+	return unfolding a.Mem() in a.IP[i]
+}
+
+// 1. `IP` is low
+requires a.Mem()
+decreases
+hyperfunc (a *UDPAddr) IsLow() bool {
+	return low(a.GetIPLen()) &&
+		forall i int :: { a.GetIPByte(i) } 0 <= i && i < rel(a.GetIPLen(), 0) ==> low(a.GetIPByte(i))
+}
+
+// 2. If `IP` has at least one element, the first element is low
+requires a.Mem()
+decreases
+hyperfunc (a *UDPAddr) FirstIsLow() bool {
+	return low(a.GetIPLen()) && (rel(a.GetIPLen(), 0) > 0 ==> low(a.GetIPByte(0)))
+}
+
+requires a.Mem() && a.IsLow()
+ensures  a.Mem() && a.FirstIsLow()
+func Use(a *UDPAddr) {
+	if a.GetIPLen() > 0 {
+		assert low(a.GetIPByte(0))
+	}
+}

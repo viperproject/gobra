@@ -1,0 +1,60 @@
+// Any copyright is dedicated to the Public Domain.
+// http://creativecommons.org/publicdomain/zero/1.0/
+
+// ##(--hyperMode --enableExperimentalHyperFeatures --experimentalHyperfuncs)
+
+package execparams01
+
+// Execution identifiers: a hyperfunc parameter of type `exec` denotes one of the executions 0 and 1. It has the
+// same value in all executions and can select executions in `rel` and in calls to other hyperfuncs.
+
+// `x` agrees in the executions `i` and `j`
+decreases
+hyperfunc Agree(x any, i, j exec) bool {
+	return rel(x, i) === rel(x, j)
+}
+
+// A two-execution definition with execution parameters, applied to selected pairs of executions.
+decreases
+hyperfunc NonInterfAt(input, output any, i, j exec) bool {
+	return Agree(input, i, j) ==> Agree(output, i, j)
+}
+
+// The order of the arguments matters for asymmetric relations.
+decreases
+hyperfunc Le(x int, i, j exec) bool {
+	return rel(x, i) <= rel(x, j)
+}
+
+requires Le(x, 0, 1)
+//:: ExpectedOutput(postcondition_error:assertion_error)
+ensures  Le(x, 1, 0)
+func Reversed(x int) {}
+
+// Repeated executions: a relation on an execution and itself.
+ensures Agree(x, 1, 1) && NonInterfAt(x, y, 1, 1)
+func Diagonal(x, y int) {}
+
+// Execution parameters can be quantified over, and they can be compared.
+decreases
+hyperfunc AllPairs(x int) bool {
+	return forall i exec, j exec :: i != j ==> Agree(x, i, j)
+}
+
+requires AllPairs(x)
+ensures  low(x)
+func FromAllPairs(x int) {}
+
+requires low(x)
+ensures  AllPairs(x)
+func ToAllPairs(x int) {}
+
+// An execution parameter can be passed on, and compared with literals.
+decreases
+hyperfunc AgreeWithFirst(x int, i exec) bool {
+	return i == 0 || Agree(x, 0, i)
+}
+
+requires forall i exec :: AgreeWithFirst(x, i)
+ensures  low(x)
+func FromFirst(x int) {}

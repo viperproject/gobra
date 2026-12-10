@@ -1,7 +1,7 @@
 // Any copyright is dedicated to the Public Domain.
 // http://creativecommons.org/publicdomain/zero/1.0/
 
-// ##(--hyperMode on)
+// ##(--hyperMode)
 
 package commitment
 
@@ -15,13 +15,16 @@ func verify(hash int, value int) (res bool) {
 // @ requires low(hash)
 // @ ensures  res ==> low(value)
 func verifyWithBranching(hash int, value int) (res bool) {
-    // the following if statement fails because the condition is not-low
-    // however, this limitation could be lifted by a more complicated encoding
-    //:: ExpectedOutput(assert_error:assertion_error)
+    // the following if statement succeeds because the SIF encoding
+    // allows branching on non-low conditions
     if hash != computeHash(value) {
-        return false
+        // we used to early return `false` in this branch. However, this is not supported by our encoding of gotos
+        // in the SIF plugin, which requires that gotos only occur in low control flow (assuming that both executions enter the method)
+        res = false
+    } else {
+        res = true
     }
-    return true
+    return
 }
 
 // the following postcondition specifies that the Go function `computeHash` behaves like the

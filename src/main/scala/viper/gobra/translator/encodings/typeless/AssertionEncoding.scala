@@ -8,6 +8,7 @@ package viper.gobra.translator.encodings.typeless
 
 import org.bitbucket.inkytonik.kiama.==>
 import viper.gobra.ast.{internal => in}
+import viper.gobra.frontend.Config
 import viper.gobra.reporting.{AssertByContraBodyError, AssertByError, AssertByProofBodyError, AssignSuchThatError, AssignSuchThatNoWitnessError}
 import viper.gobra.theory.Addressability
 import viper.gobra.translator.encodings.combinators.Encoding
@@ -19,7 +20,7 @@ import viper.silver.{ast => vpr}
 import viper.silver.plugin.standard.{refute => vprrefute}
 import viper.silver.plugin.sif._
 
-class AssertionEncoding extends Encoding {
+class AssertionEncoding(config: Config) extends Encoding {
 
   import viper.gobra.translator.util.ViperWriter.{CodeLevel => cl}
   import cl._
@@ -78,6 +79,14 @@ class AssertionEncoding extends Encoding {
         e <- pure(ctx.expression(as.in))(ctx)
       } yield withSrc(vpr.Asserting(a, e), as)
 
+    // When hyperMode is disabled, the definitions of relational operators become trivial for a single execution
+    case n: in.Low if !config.hyperMode =>
+      // in a single execution, every expression is trivially low
+      unit(withSrc(vpr.TrueLit(), n))
+    case n: in.LowContext if !config.hyperMode => unit(withSrc(vpr.TrueLit(), n))
+    case n: in.Rel if !config.hyperMode =>
+      // TODO: in the future, allow reading values in execution 0
+      Violation.violation(s"rel expressions are only supported in hyper mode, but got $n")
     case n@ in.Low(e) => for {arg <- ctx.expression(e) } yield withSrc(SIFLowExp(arg), n)
     case n: in.LowContext => unit(withSrc(SIFLowEventExp(), n))
     case n@ in.Rel(e, i) => for {

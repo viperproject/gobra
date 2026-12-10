@@ -3,7 +3,7 @@
 
 package issue000883
 
-// ##(--hyperMode on)
+// ##(--hyperMode)
 
 // Converting a literal string to a []byte yields a slice with low length and low contents.
 ensures acc(res)

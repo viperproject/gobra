@@ -3,7 +3,7 @@
 
 package issue9912
 
-// ##(--hyperMode extended)
+// ##(--hyperMode)
 
 func lowGhostIf(t uint64) {
     ghost if low(t) {

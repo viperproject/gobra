@@ -1,9 +1,9 @@
 // Any copyright is dedicated to the Public Domain.
 // http://creativecommons.org/publicdomain/zero/1.0/
 
-// this testcase checks that termination measures are correctly translated if hyperMode is set to 'on'
+// this testcase checks that termination measures are correctly translated in hyper mode
 
-// ##(--hyperMode on)
+// ##(--hyperMode)
 
 package terminationSimple01
 

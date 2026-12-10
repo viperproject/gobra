@@ -1,7 +1,7 @@
 // Any copyright is dedicated to the Public Domain.
 // http://creativecommons.org/publicdomain/zero/1.0/
 
-// ##(--hyperMode on)
+// ##(--hyperMode)
 
 // Minimal working example 1 based on the example from
 // https://dl.acm.org/doi/abs/10.1145/3658644.3690303

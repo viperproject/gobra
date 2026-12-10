@@ -3,8 +3,8 @@
 
 package relfail05
 
-// hyperMode "extended" without setting "enableExperimentalHyperFeatures" does not support `rel` expressions
-// ##(--hyperMode extended)
+// hyperMode without setting "enableExperimentalHyperFeatures" does not support `rel` expressions
+// ##(--hyperMode)
 
 //:: ExpectedOutput(type_error)
 requires rel(b, 0)

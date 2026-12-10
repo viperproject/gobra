@@ -285,7 +285,7 @@ trait GhostExprTyping extends BaseTyping { this: TypeInfoImpl =>
     def go(child: PNode): Option[String] = tree.parent(child).headOption match {
       case None => None
       case Some(p) => p match {
-        case _: PLow | _: PRel => Some("relational expressions cannot be nested inside 'low' or 'rel'")
+        case _: PLow | _: PRel => Some("relational expressions (low, lowContext, rel) cannot be nested inside 'low' or 'rel'")
         case inv: PInvoke if inv.args.contains(child) =>
           Some("relational expressions cannot be passed as arguments to functions, methods, or predicates")
         case spec: PFunctionSpec => tree.parent(spec).headOption match {
@@ -295,13 +295,14 @@ trait GhostExprTyping extends BaseTyping { this: TypeInfoImpl =>
           case _ => None
         }
         case _: PReturn => tryEnclosingFunctionOrMethod(p) match {
+          // we assume here that pure functions and pure methods consist of a single return stmt
           case Some(d: PFunctionDecl) if d.spec.isPure => Some(nonHyperPureMsg)
           case Some(d: PMethodDecl) if d.spec.isPure => Some(nonHyperPureMsg)
           case _ => Some(valuePositionMsg)
         }
         case _: PLoopSpec => None
-        // a relational condition denotes the same value in all executions. Thus, branching on it in ghost code
-        // amounts to a case split in the proof that does not require the branch condition to be low.
+        // a relational condition has the same value in all executions, so branching on it in ghost code is a case
+        // split in the proof
         case c: PIfClause if c.condition == child && isEnclosingGhost(c) => None
         case _: PAssignment | _: PAssignmentWithOp | _: PShortVarDecl | _: PVarDecl => Some(valuePositionMsg)
         case _: PIfClause | _: PForStmt | _: PExpressionStmt | _: PSendStmt => Some(conditionMsg)
@@ -353,6 +354,8 @@ trait GhostExprTyping extends BaseTyping { this: TypeInfoImpl =>
     }
     e match {
       case _: PLow | _: PLowContext | _: PRel => Vector.empty
+      // we skip the recursive check for the bodies that contain relational constructs as we check those bodies
+      // when the type checker visits these quantifier expressions
       case q: PForall => if (containsRelational(q.body)) Vector.empty else perExecutionParts(q.body)
       case q: PExists => if (containsRelational(q.body)) Vector.empty else perExecutionParts(q.body)
       case n: PNamedOperand => entity(n.id) match {
@@ -383,6 +386,8 @@ trait GhostExprTyping extends BaseTyping { this: TypeInfoImpl =>
         val oneValue = n.ass.left.zip(n.ass.right).collect {
           case (id, bound) if perExecutionParts(bound).isEmpty => id.name
         }.toSet
+        // compute execution-dependent subexpressions for let's body and remove
+        // let-bound variables for which we know that they are execution-independent
         perExecutionParts(n.op).filter {
           case op: PNamedOperand => !oneValue(op.id.name)
           case _ => true

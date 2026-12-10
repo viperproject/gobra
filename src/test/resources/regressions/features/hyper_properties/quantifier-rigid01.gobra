@@ -11,8 +11,9 @@ package quantifierrigid01
 ghost
 requires len(s) == 2
 requires forall i int :: { s[i] } 0 <= i && i < 2 ==> low(s[i])
+ensures  low(s[0]) && low(s[1])
 //:: ExpectedOutput(postcondition_error:assertion_error)
-ensures  low(s[0]) && low(s[1]) && s[0] == s[1]
+ensures  s[0] == s[1]
 decreases
 func f(s seq[int]) {
 }

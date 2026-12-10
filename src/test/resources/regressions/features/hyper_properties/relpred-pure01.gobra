@@ -30,7 +30,7 @@ func (c *Cell) Inc() {
 	fold c.LowMem()
 }
 
-// the value is low, so it may be compared in a branch
+// a branch condition that unfolds a relational predicate
 requires c.LowMem()
 ensures  c.LowMem()
 func (c *Cell) Branch() {

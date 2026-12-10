@@ -8,7 +8,6 @@ package viper.gobra.translator.transformers.hyper
 
 import viper.gobra.backend.BackendVerifier
 import viper.gobra.frontend.{Config, Hyper}
-import viper.gobra.reporting.Source
 import viper.gobra.translator.transformers.ViperTransformer
 import viper.gobra.util.Violation
 import viper.silver.ast._
@@ -25,12 +24,11 @@ trait SIFLowGuardTransformer {
   def program(
                  p: Program,
                  onlyMajor: String => Boolean,
-                 noMinor: Boolean,
                ): Program = {
 
     val relPreds = relationalPredicates(p)
     val noDups = noDuplicates(p)
-    val ctx = newContext(relPreds, noDups, onlyMajor, noMinor)
+    val ctx = newContext(relPreds, noDups, onlyMajor)
 
     val members =
       p.methods.flatMap(method(_, ctx)) ++
@@ -529,11 +527,10 @@ trait SIFLowGuardTransformer {
                   _relPreds: String => Boolean,
                   _noDups: String => Boolean,
                   _onlyMajor: String => Boolean,
-                  _noMinor: Boolean,
                 ): Context = {
 
     trait MajorContext extends RunContext { self: Context =>
-      override val removeMinor: Boolean = _noMinor
+      override val removeMinor: Boolean = false
       override def rename(n: String): String =
         if (hasNoDuplicates(n)) n else s"${n}0"
     }
@@ -621,32 +618,16 @@ object Reduction {
 
 class SIFLowGuardTransformerImpl(config: Config) extends SIFLowGuardTransformer with ViperTransformer {
 
-  def onlyMajor(p: Program): String => Boolean = {
-    def nameBased(n: String): Boolean = n match {
-      case n if n.endsWith("termination_proof") => true
-      case _ => false
-    }
-
-    val annotationBased = p.members.flatMap{ m =>
-      Source.unapply(m).flatMap{ code =>
-        if (code.origin.tag.contains("#[MAJOR]")) Some(m.name)
-        else None
-      }
-    }.toSet
-
-    (x: String) => nameBased(x) || annotationBased.contains(x)
-  }
+  /** Members that are only translated in the major context (i.e., not duplicated). */
+  def onlyMajor(n: String): Boolean = n.endsWith("termination_proof")
 
   override def transform(task: BackendVerifier.Task): Either[Seq[AbstractError], BackendVerifier.Task] = {
     config.hyperModeOrDefault match {
       case Hyper.Enabled =>
-        Right(BackendVerifier.Task(program(task.program, onlyMajor(task.program), noMinor = false), task.backtrack))
+        Right(BackendVerifier.Task(program(task.program, onlyMajor), task.backtrack))
 
       case Hyper.Disabled =>
         removeLow(task.program).map(BackendVerifier.Task(_, task.backtrack))
-
-      case Hyper.NoMajor =>
-        Right(BackendVerifier.Task(program(task.program, onlyMajor(task.program), noMinor = true), task.backtrack))
 
       case Hyper.EnabledExtended => Violation.violation(s"SIFLowGuardTransformer does not support hyper mode 'extended'")
     }

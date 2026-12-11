@@ -17,6 +17,10 @@ object VprInfo {
     }
   }
 
+  /** Marks a Viper function that encodes a hyperfunc, with the positions of its execution parameters. */
+  def maybeAttachHyperFunc(info: vpr.Info, isHyper: Boolean, execParams: Set[Int]): vpr.Info =
+    if (isHyper) viper.hyperfuncs.HyperfunctionInfo.attachTo(info, execParams) else info
+
   def maybeAttachReveal(info: vpr.Info, reveal: Boolean): vpr.Info = {
     if (reveal) {
       attachBackendAnnotation(info, "reveal")

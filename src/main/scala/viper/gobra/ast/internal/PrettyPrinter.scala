@@ -150,8 +150,8 @@ class DefaultPrettyPrinter extends PrettyPrinter with kiama.output.PrettyPrinter
   }
 
   def showPureFunction(f: PureFunction): Doc = f match {
-    case PureFunction(name, args, results, pres, posts, measures, backendAnnotations, body, isOpaque) =>
-      val funcPrefix = (if (isOpaque) text("opaque ") else emptyDoc) <> "pure func"
+    case PureFunction(name, args, results, pres, posts, measures, backendAnnotations, body, isOpaque, isHyper) =>
+      val funcPrefix = (if (isOpaque) text("opaque ") else emptyDoc) <> (if (isHyper) text("hyperfunc") else text("pure func"))
       funcPrefix <+> name.name <> parens(showFormalArgList(args)) <+> parens(showVarDeclList(results)) <>
         spec(showPreconditions(pres) <> showPostconditions(posts) <> showTerminationMeasures(measures) <> showBackendAnnotations(backendAnnotations)) <> opt(body)(b => block("return" <+> showExpr(b)))
   }
@@ -163,8 +163,8 @@ class DefaultPrettyPrinter extends PrettyPrinter with kiama.output.PrettyPrinter
   }
 
   def showPureMethod(m: PureMethod): Doc = m match {
-    case PureMethod(receiver, name, args, results, pres, posts, measures, backendAnnotations, body, isOpaque) =>
-      val funcPrefix = (if (isOpaque) text("opaque ") else emptyDoc) <> "pure func"
+    case PureMethod(receiver, name, args, results, pres, posts, measures, backendAnnotations, body, isOpaque, isHyper) =>
+      val funcPrefix = (if (isOpaque) text("opaque ") else emptyDoc) <> (if (isHyper) text("hyperfunc") else text("pure func"))
       funcPrefix <+> parens(showVarDecl(receiver)) <+> name.name <> parens(showFormalArgList(args)) <+> parens(showVarDeclList(results)) <>
         spec(showPreconditions(pres) <> showPostconditions(posts) <> showTerminationMeasures(measures) <> showBackendAnnotations(backendAnnotations)) <> opt(body)(b => block("return" <+> showExpr(b)))
   }
@@ -593,7 +593,8 @@ class DefaultPrettyPrinter extends PrettyPrinter with kiama.output.PrettyPrinter
 
     case Low(exp) => "low" <> parens(showExpr(exp))
     case LowContext() => "low_context"
-    case Rel(exp, lit) => "rel" <> parens(showExpr(exp) <> "," <+> showExpr(lit))
+    case Rel(exp, index) => "rel" <> parens(showExpr(exp) <> "," <+> showExpr(index))
+    case Active(index) => "active" <> parens(showExpr(index))
 
     case DfltVal(typ) => "dflt" <> brackets(showType(typ))
     case Tuple(args) => parens(showExprList(args))
@@ -712,8 +713,8 @@ class ShortPrettyPrinter extends DefaultPrettyPrinter {
   }
 
   override def showPureFunction(f: PureFunction): Doc = f match {
-    case PureFunction(name, args, results, pres, posts, measures, backendAnnotations, _, isOpaque) =>
-    val funcPrefix = if (isOpaque) "pure opaque func" else "pure func"
+    case PureFunction(name, args, results, pres, posts, measures, backendAnnotations, _, isOpaque, isHyper) =>
+    val funcPrefix = if (isHyper) (if (isOpaque) "opaque hyperfunc" else "hyperfunc") else if (isOpaque) "pure opaque func" else "pure func"
       funcPrefix <+> name.name <> parens(showFormalArgList(args)) <+> parens(showVarDeclList(results)) <>
         spec(showPreconditions(pres) <> showPostconditions(posts) <> showTerminationMeasures(measures) <>
         showBackendAnnotations(backendAnnotations))
@@ -727,8 +728,8 @@ class ShortPrettyPrinter extends DefaultPrettyPrinter {
   }
 
   override def showPureMethod(m: PureMethod): Doc = m match {
-    case PureMethod(receiver, name, args, results, pres, posts, measures, backendAnnotations, _, isOpaque) =>
-      val funcPrefix = if (isOpaque) "pure opaque func" else "pure func"
+    case PureMethod(receiver, name, args, results, pres, posts, measures, backendAnnotations, _, isOpaque, isHyper) =>
+      val funcPrefix = if (isHyper) (if (isOpaque) "opaque hyperfunc" else "hyperfunc") else if (isOpaque) "pure opaque func" else "pure func"
       funcPrefix <+> parens(showVarDecl(receiver)) <+> name.name <> parens(showFormalArgList(args)) <+> parens(showVarDeclList(results)) <>
         spec(showPreconditions(pres) <> showPostconditions(posts) <> showTerminationMeasures(measures) <>
           showBackendAnnotations(backendAnnotations))

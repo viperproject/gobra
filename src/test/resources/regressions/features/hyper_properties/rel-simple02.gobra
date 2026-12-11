@@ -6,6 +6,7 @@ package relsimple02
 // rel expressions; executions are numbered 0 and 1
 // ##(--hyperMode --enableExperimentalHyperFeatures)
 
+requires active(0) && active(1)
 requires rel(i, 0) < rel(i, 1)
 //:: ExpectedOutput(postcondition_error:assertion_error)
 ensures  rel(res, 0) < rel(res, 1)
@@ -14,6 +15,7 @@ func baz(i int) (res int) {
 }
 
 // relations can mix the executions arbitrarily
+requires active(0) && active(1)
 requires rel(x, 0) == rel(y, 1) && rel(y, 0) == rel(x, 1)
 ensures  rel(res, 0) == rel(res, 1)
 func swapInvariant(x, y int) (res int) {

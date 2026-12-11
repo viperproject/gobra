@@ -87,7 +87,7 @@ class AssertionEncoding(config: Config) extends Encoding {
     case n: in.Rel if !config.hyperMode =>
       // TODO: in the future, allow reading values in execution 0
       Violation.violation(s"rel expressions are only supported in hyper mode, but got $n")
-    case n@ in.Low(e) => for {arg <- ctx.expression(e) } yield withSrc(SIFLowExp(arg), n)
+    case n@ in.Low(e) => ctx.low(e)(n)
     case n: in.LowContext => unit(withSrc(SIFLowEventExp(), n))
     case n@ in.Rel(e, i) => for {
       ve <- ctx.expression(e)

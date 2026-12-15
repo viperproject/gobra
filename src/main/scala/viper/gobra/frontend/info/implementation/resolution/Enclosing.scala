@@ -166,6 +166,15 @@ trait Enclosing { this: TypeInfoImpl =>
   private def typeOfComparedOperand(n: PExpressionOrType): Option[Type] =
     Type.Single.unapply(exprOrTypeType(n)).filter(_ != Type.NilType)
 
+  /**
+    * Returns the type of the argument at position `index` of a call to a callee with parameter types `params`.
+    * If the last parameter is variadic, all arguments at or after its position have the variadic element type.
+    */
+  private def typeOfArgument(params: Vector[Type], index: Int): Option[Type] = params.lastOption match {
+    case Some(Type.VariadicT(elem)) if index >= params.length - 1 => Some(elem)
+    case _ => params.lift(index)
+  }
+
   def nilType(nil: PNilLit): Option[Type] = {
 
     @tailrec
@@ -194,8 +203,8 @@ trait Enclosing { this: TypeInfoImpl =>
           case p: PExpCompositeVal => Some(expectedMiscType(p))
           case i: PInvoke => (exprOrType(i.base), resolve(i)) match {
             case (Right(target), Some(_: ap.Conversion)) => Some(symbType(target))
-            case (Left(callee), Some(p: ap.FunctionCall)) => Some(typ(callee).asInstanceOf[Type.FunctionT].args(p.args.indexWhere(_ eq n)))
-            case (Left(callee), Some(p: ap.PredicateCall)) => Some(typ(callee).asInstanceOf[Type.FunctionT].args(p.args.indexWhere(_ eq n)))
+            case (Left(callee), Some(p: ap.FunctionCall)) => typeOfArgument(typ(callee).asInstanceOf[Type.FunctionT].args, p.args.indexWhere(_ eq n))
+            case (Left(callee), Some(p: ap.PredicateCall)) => typeOfArgument(typ(callee).asInstanceOf[Type.FunctionT].args, p.args.indexWhere(_ eq n))
             case c => Violation.violation(s"This case should be unreachable, but got $c")
           }
             // no not

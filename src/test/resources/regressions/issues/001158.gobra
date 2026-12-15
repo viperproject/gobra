@@ -57,6 +57,24 @@ func callNilNil() {
 	callee(nil, nil)
 }
 
+// variadic call arguments: every argument at or after the variadic parameter gets its element type
+
+requires len(es) == n
+requires forall j int :: 0 <= j && j < len(es) ==> acc(&es[j]) && es[j] == nil
+func variadicCallee(n int, es ...error)
+
+func callVariadicNone() {
+	variadicCallee(0)
+}
+
+func callVariadicOne() {
+	variadicCallee(1, nil)
+}
+
+func callVariadicMany() {
+	variadicCallee(3, nil, nil, nil)
+}
+
 // composite literals without keys
 
 type pair struct {

@@ -27,3 +27,10 @@ decreases
 func returnIntAndPerm() (a int, p perm) {
 	return 1/2, 1/2
 }
+
+// `n` is declared and gets the default type `int`, whereas `b` is reused and has type `uint8`
+func shortVarDeclSameConstants() {
+	var b uint8
+	n, b := 1, 1
+	assert n == 1 && b == 1
+}

@@ -1408,7 +1408,7 @@ case object VoidT extends PrettyType("void") {
 
 case class FunctionT(args: Vector[Type], res: Vector[Type], addressability: Addressability) extends PrettyType(f"func${args.mkString("(", ", ", ")")}${res.mkString("(", ", ", ")")}") {
   override def equalsWithoutMod(t: Type): Boolean = t match {
-    case FunctionT(otherArgs, otherRes, _) => otherArgs.length == args.length &&
+    case FunctionT(otherArgs, otherRes, _) => otherArgs.length == args.length && otherRes.length == res.length &&
       (otherArgs zip args).forall{ t => t._1.equalsWithoutMod(t._2)} &&
       (otherRes zip res).forall{ t => t._1.equalsWithoutMod(t._2)}
     case _ => false
@@ -1470,7 +1470,7 @@ case class SliceT(elems : Type, addressability: Addressability) extends PrettyTy
     SequenceT(elems, addressability).withAddressability(Addressability.conversionResult)
 
   override def equalsWithoutMod(t: Type): Boolean = t match {
-    case SliceT(otherT, _) => t.equalsWithoutMod(otherT)
+    case SliceT(otherElems, _) => elems.equalsWithoutMod(otherElems)
     case _ => false
   }
 
@@ -1496,7 +1496,7 @@ case class MapT(keys: Type, values: Type, addressability: Addressability) extend
   */
 case class SequenceT(t : Type, addressability: Addressability) extends PrettyType(s"seq[$t]")  {
   override def equalsWithoutMod(t: Type): Boolean = t match {
-    case SequenceT(otherT, _) => t.equalsWithoutMod(otherT)
+    case SequenceT(otherT, _) => this.t.equalsWithoutMod(otherT)
     case _ => false
   }
 
@@ -1509,7 +1509,7 @@ case class SequenceT(t : Type, addressability: Addressability) extends PrettyTyp
   */
 case class SetT(t : Type, addressability: Addressability) extends PrettyType(s"set[$t]") {
   override def equalsWithoutMod(t: Type): Boolean = t match {
-    case SetT(otherT, _) => t.equalsWithoutMod(otherT)
+    case SetT(otherT, _) => this.t.equalsWithoutMod(otherT)
     case _ => false
   }
 
@@ -1521,7 +1521,7 @@ case class SetT(t : Type, addressability: Addressability) extends PrettyType(s"s
   */
 case class MultisetT(t : Type, addressability: Addressability) extends PrettyType(s"mset[$t]") {
   override def equalsWithoutMod(t: Type): Boolean = t match {
-    case MultisetT(otherT, _) => t.equalsWithoutMod(otherT)
+    case MultisetT(otherT, _) => this.t.equalsWithoutMod(otherT)
     case _ => false
   }
 
@@ -1547,7 +1547,7 @@ case class MathMapT(keys: Type, values: Type, addressability: Addressability) ex
   */
 case class OptionT(t : Type, addressability: Addressability) extends PrettyType(s"option[$t]") {
   override def equalsWithoutMod(t : Type): Boolean = t match {
-    case OptionT(otherT, _) => t.equalsWithoutMod(otherT)
+    case OptionT(otherT, _) => this.t.equalsWithoutMod(otherT)
     case _ => false
   }
 
@@ -1569,7 +1569,7 @@ case class PointerT(t: Type, addressability: Addressability) extends PrettyType(
   require(t.addressability.isShared)
 
   override def equalsWithoutMod(t: Type): Boolean = t match {
-    case PointerT(otherT, _) => t.equalsWithoutMod(otherT)
+    case PointerT(otherT, _) => this.t.equalsWithoutMod(otherT)
     case _ => false
   }
 
@@ -1579,7 +1579,7 @@ case class PointerT(t: Type, addressability: Addressability) extends PrettyType(
 
 case class TupleT(ts: Vector[Type], addressability: Addressability) extends PrettyType(ts.mkString("(", ", ", ")")) with TopType {
   override def equalsWithoutMod(t: Type): Boolean = t match {
-    case TupleT(otherTs, _) => ts.zip(otherTs).forall{ case (l,r) => l.equalsWithoutMod(r) }
+    case TupleT(otherTs, _) => ts.length == otherTs.length && ts.zip(otherTs).forall{ case (l,r) => l.equalsWithoutMod(r) }
     case _ => false
   }
 
@@ -1589,7 +1589,7 @@ case class TupleT(ts: Vector[Type], addressability: Addressability) extends Pret
 
 case class PredT(args: Vector[Type], addressability: Addressability) extends PrettyType(args.mkString("pred(", ", ", ")")) with TopType {
   override def equalsWithoutMod(t: Type): Boolean = t match {
-    case PredT(otherTs, _) => args.zip(otherTs).forall{ case (l,r) => l.equalsWithoutMod(r) }
+    case PredT(otherTs, _) => args.length == otherTs.length && args.zip(otherTs).forall{ case (l,r) => l.equalsWithoutMod(r) }
     case _ => false
   }
 
@@ -1602,7 +1602,7 @@ case class PredT(args: Vector[Type], addressability: Addressability) extends Pre
 // only on their structure, i.e. whether the fields (and addressability) are equal
 case class StructT(fields: Vector[Field], ghost: Boolean, addressability: Addressability) extends PrettyType(fields.mkString(if (ghost) "ghost " else "" + "struct{", ", ", "}")) with TopType {
   override def equalsWithoutMod(t: Type): Boolean = t match {
-    case StructT(otherFields, otherGhost, _) => ghost == otherGhost && fields.zip(otherFields).forall{ case (l, r) => l.name == r.name && l.ghost == r.ghost && l.typ.equalsWithoutMod(r.typ) }
+    case StructT(otherFields, otherGhost, _) => ghost == otherGhost && fields.length == otherFields.length && fields.zip(otherFields).forall{ case (l, r) => l.name == r.name && l.ghost == r.ghost && l.typ.equalsWithoutMod(r.typ) }
     case _ => false
   }
 
@@ -1656,7 +1656,7 @@ case class AdtClauseT(name: String, adtT: AdtT, fields: Vector[Field], addressab
 
 case class ChannelT(elem: Type, addressability: Addressability) extends PrettyType(s"chan $elem") {
   override def equalsWithoutMod(t: Type): Boolean = t match {
-    case o: ChannelT => elem == o.elem
+    case o: ChannelT => elem.equalsWithoutMod(o.elem)
     case _ => false
   }
 

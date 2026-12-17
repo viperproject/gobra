@@ -456,6 +456,8 @@ object Desugar extends LazyLogging {
         implementationProofPredicateAliases
       )
 
+      checkPendingInterfaceConversions()
+
       in.Program(types.toVector, dMembers ++ additionalMembers, table)(meta(p, info))
     }
 
@@ -2491,12 +2493,43 @@ object Desugar extends LazyLogging {
       val fromUt = underlyingType(from)
       val toUt = underlyingType(to)
 
-      if (toUt.isInstanceOf[in.InterfaceT] && !fromUt.isInstanceOf[in.InterfaceT]) {
-        in.ToInterface(exp, toUt)(exp.info)
-      } else {
-        exp
+      toUt match {
+        case itf: in.InterfaceT if !fromUt.isInstanceOf[in.InterfaceT] =>
+          // Desugaring must not introduce conversions that the type checker did not validate. Otherwise, a value of a
+          // type that does not implement `itf` is silently boxed into a non-nil interface value, which is unsound
+          // (see https://github.com/viperproject/gobra/issues/1158).
+          if (interfaceConversionsCheckable) checkInterfaceConversion(from, itf)
+          else pendingInterfaceConversions :+= ((from, itf))
+          in.ToInterface(exp, toUt)(exp.info)
+        case _ => exp
       }
     }
+
+    // Conversions to interface types are only checked once `interfaceImplementations` has been computed for the
+    // lookup table: forcing it earlier could miss implementations that the type checker records later on.
+    private var pendingInterfaceConversions: Vector[(in.Type, in.InterfaceT)] = Vector.empty
+    private var interfaceConversionsCheckable: Boolean = false
+
+    private def checkPendingInterfaceConversions(): Unit = {
+      interfaceConversionsCheckable = true
+      pendingInterfaceConversions.foreach { case (from, itf) => checkInterfaceConversion(from, itf) }
+      pendingInterfaceConversions = Vector.empty
+    }
+
+    private def checkInterfaceConversion(from: in.Type, itf: in.InterfaceT): Unit =
+      Violation.violation(implementsAccordingToTypeChecker(from, itf),
+        s"desugarer: converting a value of type $from to interface type $itf, " +
+          s"but the type checker did not establish that $from implements $itf")
+
+    /**
+      * Returns whether the type checker established that `from` implements `itf`. The type checker records every
+      * implementation it relies on, except for implementations of the empty interface, which every type implements.
+      */
+    private def implementsAccordingToTypeChecker(from: in.Type, itf: in.InterfaceT): Boolean =
+      itf.name == Names.emptyInterface ||
+        interfaceImplementations.exists { case (recordedItf, implementations) =>
+          recordedItf.equalsWithoutMod(itf) && implementations.exists(_.equalsWithoutMod(from))
+        }
 
     /**
       * Returns the type that an index of `typ` has, if `typ` can be indexed. The index type of a (mathematical) map

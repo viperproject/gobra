@@ -48,6 +48,15 @@ func assignNilNilReversed() {
 	assert e == nil
 }
 
+// short variable declarations that reuse already declared variables
+
+func shortVarDeclNilNil() {
+	var s []int
+	var e error
+	n, s, e := 1, nil, nil
+	assert n == 1 && e == nil
+}
+
 // call arguments
 
 requires e == nil
@@ -85,4 +94,14 @@ type pair struct {
 func literalNilNil() {
 	p := pair{nil, nil}
 	assert p.e == nil
+}
+
+// predicate arguments
+
+pred errIsNil(s []int, e error) {
+	e == nil
+}
+
+func foldNilNil() {
+	fold errIsNil(nil, nil)
 }

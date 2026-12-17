@@ -1,0 +1,20 @@
+// Any copyright is dedicated to the Public Domain.
+// http://creativecommons.org/publicdomain/zero/1.0/
+
+package issue001158
+
+// Regression test for https://github.com/viperproject/gobra/issues/1158, for untyped integer constants.
+// Their bounds are checked against the type implied by their position. Since equal literals are structurally
+// equal, the second `300` used to be checked against the type of the first position (`int`) instead of `uint8`.
+
+func returnOverflow() (a int, b uint8) {
+	//:: ExpectedOutput(type_error)
+	return 300, 300
+}
+
+func assignOverflow() {
+	var a int
+	var b uint8
+	//:: ExpectedOutput(type_error)
+	a, b = 300, 300
+}

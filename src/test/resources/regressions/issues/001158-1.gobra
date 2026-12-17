@@ -3,18 +3,26 @@
 
 package issue001158
 
-// Regression test for https://github.com/viperproject/gobra/issues/1158, for untyped integer constants.
-// Their bounds are checked against the type implied by their position. Since equal literals are structurally
-// equal, the second `300` used to be checked against the type of the first position (`int`) instead of `uint8`.
+// Regression test for https://github.com/viperproject/gobra/issues/1158, for untyped constants.
+// Untyped constant expressions take their type from their position. Since equal expressions are structurally
+// equal, the second expression below used to get the type of the first position, i.e., `int` instead of
+// `uint8` or `perm`.
 
-func returnOverflow() (a int, b uint8) {
-	//:: ExpectedOutput(type_error)
-	return 300, 300
+ensures a == 1 && b == 1
+func returnSameConstants() (a int, b uint8) {
+	return 1, 1
 }
 
-func assignOverflow() {
+func assignSameConstants() {
 	var a int
 	var b uint8
-	//:: ExpectedOutput(type_error)
-	a, b = 300, 300
+	a, b = 1, 1
+	assert a == 1 && b == 1
+}
+
+// `1/2` is integer division for `int`, but a fractional permission for `perm`
+ghost
+ensures a == 0 && p == 1/2
+func returnIntAndPerm() (a int, p perm) {
+	return 1/2, 1/2
 }

@@ -1,0 +1,107 @@
+// Any copyright is dedicated to the Public Domain.
+// http://creativecommons.org/publicdomain/zero/1.0/
+
+package issue001158
+
+// Regression test for https://github.com/viperproject/gobra/issues/1158.
+// All `nil` literals are structurally equal, so looking up the position of a `nil` among its
+// siblings with `indexOf` always returned the position of the first `nil`. As a result, every
+// `nil` in, e.g., `return nil, nil` got the type of the first result. Here, the second `nil` was
+// typed as `[]int` and then wrapped into a non-nil `error` interface value.
+
+// return statements
+
+ensures err == nil
+func returnNilNil() (s []int, err error) {
+	return nil, nil
+}
+
+//:: ExpectedOutput(postcondition_error:assertion_error)
+ensures err != nil
+func returnNilNilFalseContract() (s []int, err error) {
+	return nil, nil
+}
+
+ensures err == nil
+func returnNilNilReversed() (err error, s []int) {
+	return nil, nil
+}
+
+ensures s == nil && err == nil
+func returnExplicit() (s []int, err error) {
+	return []int(nil), nil
+}
+
+// assignments
+
+func assignNilNil() {
+	var s []int
+	var e error
+	s, e = nil, nil
+	assert e == nil
+}
+
+func assignNilNilReversed() {
+	var e error
+	var s []int
+	e, s = nil, nil
+	assert e == nil
+}
+
+// short variable declarations that reuse already declared variables
+
+func shortVarDeclNilNil() {
+	var s []int
+	var e error
+	n, s, e := 1, nil, nil
+	assert n == 1 && e == nil
+}
+
+// call arguments
+
+requires e == nil
+func callee(s []int, e error) {}
+
+func callNilNil() {
+	callee(nil, nil)
+}
+
+// variadic call arguments: every argument at or after the variadic parameter gets its element type
+
+requires len(es) == n
+requires forall j int :: 0 <= j && j < len(es) ==> acc(&es[j]) && es[j] == nil
+func variadicCallee(n int, es ...error)
+
+func callVariadicNone() {
+	variadicCallee(0)
+}
+
+func callVariadicOne() {
+	variadicCallee(1, nil)
+}
+
+func callVariadicMany() {
+	variadicCallee(3, nil, nil, nil)
+}
+
+// composite literals without keys
+
+type pair struct {
+	s []int
+	e error
+}
+
+func literalNilNil() {
+	p := pair{nil, nil}
+	assert p.e == nil
+}
+
+// predicate arguments
+
+pred errIsNil(s []int, e error) {
+	e == nil
+}
+
+func foldNilNil() {
+	fold errIsNil(nil, nil)
+}

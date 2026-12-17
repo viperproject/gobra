@@ -3,6 +3,7 @@
 
 package pkg;
 
+trusted
 decreases
 pure func foo(ghost n int) bool
 

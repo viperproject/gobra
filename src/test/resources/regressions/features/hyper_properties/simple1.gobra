@@ -62,6 +62,7 @@ type ClassificationSpec interface {
 // Gives universal access to the trace.
 // `pure` ensures the resulting pointer always points to the same trace.
 ghost
+trusted
 decreases
 pure func History() *Trace
 
@@ -105,6 +106,7 @@ pure func Low(v int) Observation {
 // Given that all sensitivity preconditions have been satisfied in the trace,
 // this allows us to assume that the sensitivity postconditions are satisfied.
 ghost
+trusted
 decreases
 requires sig != nil && acc(History(), 1/2) && low(Pre(sig,*History()))
 ensures acc(History(), 1/2) && low(Post(sig,*History()))
@@ -216,12 +218,14 @@ pure func (MWE1) Update(s state, a Action) state {
 // cf. running-example/library/library.gobra
 
 // Receive message `m` over network.
+trusted
 decreases
 requires acc(History())
 ensures acc(History()) && *History() == Snoc{old(*History()), RecvIO{m}}
 func Recv() (m int)
 
 // Send tag `t` over network.
+trusted
 decreases
 requires acc(History())
 ensures acc(History()) && *History() == Snoc{old(*History()), SendIO{t}}
@@ -229,6 +233,7 @@ func Send(t int)
 
 // Declassify tag `t`.
 ghost
+trusted
 decreases
 requires acc(History())
 ensures acc(History()) && *History() == Snoc{old(*History()), DeclassifyIO{t}}
@@ -239,6 +244,7 @@ func Declassify(t int)
 
 // Abstract function representing the computation of a MAC.
 // key x message -> MAC tag
+trusted
 decreases
 pure func MAC(int, int) int
 

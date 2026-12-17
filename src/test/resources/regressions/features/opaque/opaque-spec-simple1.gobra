@@ -3,6 +3,7 @@
 
 package pkg
 
+trusted
 ensures res == (x > 0)
 decreases
 opaque

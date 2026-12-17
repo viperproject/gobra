@@ -14,28 +14,33 @@ pure func GetVal() int {
     return 42
 }
 
+trusted
 preserves Dummy()
 requires GetVal() == 42
 ensures  GetVal() == 42
 func client0()
 
+trusted
 requires  Dummy()
 ensures   Dummy()
 preserves GetVal() == 42
 func client1()
 
+trusted
 requires Dummy()
 requires GetVal() == 42
 ensures  Dummy()
 ensures  GetVal() == 42
 func client2()
 
+trusted
 //:: ExpectedOutput(precondition_error:permission_error)
 requires GetVal() == 42
 ensures  Dummy()
 ensures  GetVal() == 42
 func client3()
 
+trusted
 requires Dummy()
 requires GetVal() == 42
 //:: ExpectedOutput(precondition_error:permission_error)

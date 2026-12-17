@@ -3,9 +3,11 @@
 
 package test
 
+trusted
 ensures r > 0
 func doInt(i int) (r int)
 
+trusted
 func do()
 
 func f(x interface{}) {

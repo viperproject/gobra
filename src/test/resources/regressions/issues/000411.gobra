@@ -18,6 +18,7 @@ type Shape interface {
 }
 
 
+trusted
 func abstractFunction(d int) int
 
 trusted

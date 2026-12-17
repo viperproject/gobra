@@ -3,6 +3,7 @@
 
 package issue486
 
+trusted
 requires false
 func foo()
 

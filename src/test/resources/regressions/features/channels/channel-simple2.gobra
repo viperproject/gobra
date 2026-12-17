@@ -10,8 +10,10 @@ func run(c chan int) {
     doRecv(c)
 }
 
+trusted
 requires sendChan.SendChannel()
 func doSend(sendChan chan<- int)
 
+trusted
 requires recvChan.RecvChannel()
 func doRecv(recvChan <-chan int)

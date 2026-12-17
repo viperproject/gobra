@@ -24,16 +24,19 @@ pred RecvPerm(ghost p Place)
 // Returns the next place after calling `Recv` from `p`.
 // Avoids using an existential quantifier.
 ghost
+trusted
 requires RecvPerm(p)
 decreases
 pure func Recv_T(ghost p Place) Place
 
 // Used to refer to the received message.
 ghost
+trusted
 requires RecvPerm(p)
 decreases
 pure func Recv_R(ghost p Place) int
 
+trusted
 requires token(p) && RecvPerm(p)
 ensures token(next_p) && next_p == old(Recv_T(p))
 ensures m == old(Recv_R(p))
@@ -43,10 +46,12 @@ func Recv(ghost p Place) (ghost next_p Place, m int)
 pred SendPerm(ghost p Place, t int)
 
 ghost
+trusted
 requires SendPerm(p, t)
 decreases
 pure func Send_T(ghost p Place, t int) Place
 
+trusted
 requires token(p) && SendPerm(p, t)
 requires low(t)
 ensures token(next_p) && next_p == old(Send_T(p, t))
@@ -55,11 +60,13 @@ func Send(ghost p Place, t int) (ghost next_p Place)
 pred DeclassifyPerm(ghost p Place, tag int, t int)
 
 ghost
+trusted
 requires DeclassifyPerm(p, tag, t)
 decreases
 pure func Declassify_T(ghost p Place, tag int, t int) Place
 
 ghost
+trusted
 requires token(p) && DeclassifyPerm(p, tag, t)
 requires low(tag)
 ensures token(next_p) && next_p == old(Declassify_T(p, tag, t))
@@ -81,6 +88,7 @@ pred Proto(ghost p0 Place, key int) {
 
 // Abstract function representing the computation of a MAC.
 // key x message -> MAC tag
+trusted
 decreases
 pure func MAC(int, int) int
 

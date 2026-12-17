@@ -20,6 +20,7 @@ type test int
 
 test implements foo
 
+trusted
 ensures res == 5
 decreases
 pure func (x test) bar() (res int)

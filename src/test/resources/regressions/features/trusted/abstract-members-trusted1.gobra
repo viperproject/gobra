@@ -1,0 +1,62 @@
+// Any copyright is dedicated to the Public Domain.
+// http://creativecommons.org/publicdomain/zero/1.0/
+
+package pkg
+
+// Abstract functions and methods are accepted if they are marked as `trusted`.
+
+type T int
+
+trusted
+ensures res > 0
+func abstractFunc() (res int)
+
+trusted
+decreases
+pure func abstractPureFunc() bool
+
+ghost
+trusted
+decreases
+pure func abstractGhostPureFunc() bool
+
+ghost
+trusted
+ensures false
+decreases
+func abstractGhostFunc()
+
+trusted
+requires t > 0
+ensures res > 0
+func (t T) abstractMethod() (res int)
+
+trusted
+decreases
+pure func (t T) abstractPureMethod() bool
+
+// Abstract predicates do not need to be trusted: they cannot be folded or unfolded.
+pred abstractPred(x int)
+
+pred (t T) abstractMPred()
+
+// Interface methods are not abstract functions or methods.
+type I interface {
+	pred Inv()
+
+	requires Inv()
+	ensures Inv()
+	m() int
+}
+
+// Neither are closure specs.
+requires x > 0
+ensures res > 0
+spec closureSpec(x int) (res int)
+
+ensures res > 0
+func client() (res int) {
+	r := abstractFunc()
+	var t T = 1
+	return r + t.abstractMethod()
+}

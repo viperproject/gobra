@@ -7,6 +7,7 @@ type Rectangle struct {
     Width, Height int
 }
 
+trusted
 requires acc(self)
 ensures  acc(self)
 func (self *Rectangle) Area()

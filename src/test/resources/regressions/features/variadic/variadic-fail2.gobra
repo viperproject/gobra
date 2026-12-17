@@ -3,6 +3,7 @@
 
 package variadic
 
+trusted
 requires len(a) > 0
 requires acc(&a[0])
 ensures acc(&a[0])
@@ -19,6 +20,7 @@ func test2() {
     SetFirst()
 }
 
+trusted
 requires forall j int :: 0 <= j && j < len(s) ==> acc(&s[j]) && s[j] > 0
 func f(i int, s ...int)
 func test3() {

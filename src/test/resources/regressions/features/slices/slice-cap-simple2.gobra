@@ -5,6 +5,7 @@ package pkg
 
 type IP []byte
 
+trusted
 requires len(x) <= cap(x)
 decreases _
 pure func foo(x IP) bool

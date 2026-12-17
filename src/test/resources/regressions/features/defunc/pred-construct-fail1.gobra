@@ -11,6 +11,7 @@ pred (rec *T) AccInv() {
 	acc(rec)
 }
 
+trusted
 func f(ghost p pred())
 
 func error1() {
@@ -19,6 +20,7 @@ func error1() {
 	f((*T).AccInv{v})
 }
 
+trusted
 func g(x int)
 
 func error2() {

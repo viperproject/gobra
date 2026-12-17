@@ -27,13 +27,15 @@ trait MemberTyping extends BaseTyping { this: TypeInfoImpl =>
         wellDefIfInitBlock(n) ++
         wellDefIfMain(n) ++
         wellDefIfGhost(n) ++
-        atomicMemberIsWellFormed(n)
+        atomicMemberIsWellFormed(n) ++
+        wellDefIfAbstract(n, n.spec, n.body)
     case m: PMethodDecl =>
       wellDefVariadicArgs(m.args) ++
         isReceiverType.errors(miscType(m.receiver))(member) ++
         wellDefIfPureMethod(m) ++
         wellDefIfGhost(m) ++
-        atomicMemberIsWellFormed(m)
+        atomicMemberIsWellFormed(m) ++
+        wellDefIfAbstract(m, m.spec, m.body)
     case b: PConstDecl =>
       b.specs.flatMap(wellDefConstSpec)
     case g: PVarDecl if isGlobalVarDeclaration(g) =>
@@ -114,6 +116,30 @@ trait MemberTyping extends BaseTyping { this: TypeInfoImpl =>
     args.dropRight(1).flatMap {
       p => error(p, s"Only the last argument can be variadic, got $p instead", p.typ.isInstanceOf[PVariadicType])
     }
+
+  /**
+    * Abstract functions and methods (i.e., without a body) are verified against their specification nowhere. Thus,
+    * their specification is an assumption, namely that there is an implementation satisfying it. This may be unsound
+    * (e.g., `ensures false`). To make this assumption explicit, we require abstract functions and methods to be
+    * annotated with `trusted`.
+    *
+    * This check is only performed in the main context, i.e., for the package that is being verified: for imported
+    * packages, the parser drops the bodies of non-pure functions and methods (see `specOnly`), so they would
+    * incorrectly be treated as abstract. Note that the parser also drops the bodies of trusted members, i.e., trusted
+    * members never have a body at this point, regardless of whether they had one in the source.
+    */
+  private def wellDefIfAbstract(member: PMember, spec: PFunctionSpec, body: Option[_]): Messages = {
+    val kind = member match {
+      case _: PMethodDecl => "method"
+      case _ => "function"
+    }
+    error(
+      member,
+      s"Abstract ${if (spec.isPure) "pure " else ""}$kind must be annotated with 'trusted'. " +
+        s"Its specification is assumed to be satisfied by some implementation, which Gobra does not check.",
+      isMainContext && body.isEmpty && !spec.isTrusted
+    )
+  }
 
   private def wellDefIfInitBlock(n: PFunctionDecl): Messages = {
     val isInitFunc = n.id.name == Constants.INIT_FUNC_NAME

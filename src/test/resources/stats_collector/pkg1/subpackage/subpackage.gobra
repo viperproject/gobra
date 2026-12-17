@@ -3,5 +3,6 @@
 
 package subpackage
 
+trusted
 ensures ret < 0
 func test(d int) (ret int)

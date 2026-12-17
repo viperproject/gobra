@@ -68,6 +68,7 @@ func callNilNil() {
 
 // variadic call arguments: every argument at or after the variadic parameter gets its element type
 
+trusted
 requires len(es) == n
 requires forall j int :: 0 <= j && j < len(es) ==> acc(&es[j]) && es[j] == nil
 func variadicCallee(n int, es ...error)

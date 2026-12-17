@@ -15,6 +15,7 @@ import (
 
 // Count counts the number of non-overlapping instances of substr in s.
 // If substr is an empty string, Count returns 1 + the number of Unicode code points in s.
+trusted
 func Count(s, substr string) int /*{
 	// special case
 	if len(substr) == 0 {
@@ -50,9 +51,11 @@ func ContainsRune(s string, r rune) bool {
 }
 
 // LastIndex returns the index of the last instance of substr in s, or -1 if substr is not present in s.
+trusted
 func LastIndex(s, substr string) int
 
 // IndexByte returns the index of the first instance of c in s, or -1 if c is not present in s.
+trusted
 func IndexByte(s string, c byte) int /*{
 	return bytealg.IndexByteString(s, c)
 }
@@ -62,6 +65,7 @@ func IndexByte(s string, c byte) int /*{
 // r, or -1 if rune is not present in s.
 // If r is utf8.RuneError, it returns the first instance of any
 // invalid UTF-8 byte sequence.
+trusted
 func IndexRune(s string, r rune) int /*{
 	switch {
 	case 0 <= r && r < utf8.RuneSelf:
@@ -83,14 +87,17 @@ func IndexRune(s string, r rune) int /*{
 
 // IndexAny returns the index of the first instance of any Unicode code point
 // from chars in s, or -1 if no Unicode code point from chars is present in s.
+trusted
 func IndexAny(s, chars string) int
 
 // LastIndexAny returns the index of the last instance of any Unicode code
 // point from chars in s, or -1 if no Unicode code point from chars is
 // present in s.
+trusted
 func LastIndexAny(s, chars string) int
 
 // LastIndexByte returns the index of the last instance of c in s, or -1 if c is not present in s.
+trusted
 func LastIndexByte(s string, c byte) int /*{
 	for i := len(s) - 1; i >= 0; i-- {
 		if s[i] == c { // (joao) no support for indexing a string
@@ -103,24 +110,28 @@ func LastIndexByte(s string, c byte) int /*{
 
 // SplitN slices s into substrings separated by sep and returns a slice of
 // the substrings between those separators.
+trusted
 ensures forall i int :: 0 <= i && i < len(res) ==> acc(&res[i])
 decreases _
 func SplitN(s, sep string, n int) (res []string)
 
 // SplitAfterN slices s into substrings after each instance of sep and
 // returns a slice of those substrings.
+trusted
 ensures forall i int :: 0 <= i && i < len(res) ==> acc(&res[i])
 decreases _
 func SplitAfterN(s, sep string, n int) (res []string)
 
 // Split slices s into all substrings separated by sep and returns a slice of
 // the substrings between those separators.
+trusted
 ensures forall i int :: 0 <= i && i < len(res) ==> acc(&res[i])
 decreases _
 func Split(s, sep string) (res []string) //{ return genSplit(s, sep, 0, -1) }
 
 // SplitAfter slices s into all substrings after each instance of sep and
 // returns a slice of those substrings.
+trusted
 ensures forall i int :: 0 <= i && i < len(res) ==> acc(&res[i])
 decreases _
 func SplitAfter(s, sep string) (res []string) /*{
@@ -132,6 +143,7 @@ func SplitAfter(s, sep string) (res []string) /*{
 // Fields splits the string s around each instance of one or more consecutive white space
 // characters, as defined by unicode.IsSpace, returning a slice of substrings of s or an
 // empty slice if s contains only white space.
+trusted
 ensures forall i int :: 0 <= i && i < len(res) ==> acc(&res[i])
 func Fields(s string) (res []string)
 
@@ -146,6 +158,7 @@ func FieldsFunc(s string, f func(rune) bool) []string
 // Join concatenates the elements of its first argument to create a single string. The separator
 // string sep is placed between elements in the resulting string.
 
+trusted
 requires forall i int :: 0 <= i && i < len(elems) ==> acc(&elems[i])
 ensures len(elems) == 0 ==> res == ""
 ensures len(elems) == 1 ==> res == elems[0]
@@ -193,6 +206,7 @@ func HasSuffix(s, suffix string) (ret bool) {
 //
 // It panics if count is negative or if
 // the result of (len(s) * count) overflows.
+trusted
 requires count >= 0
 ensures res == (count == 0? "" : s + Repeat(s, count - 1))
 decreases count
@@ -228,15 +242,18 @@ pure func Repeat(s string, count int) (res string) /*{
 */
 
 // ToUpper returns s with all Unicode letters mapped to their upper case.
+trusted
 decreases _
 func ToUpper(s string) string
 
 // ToLower returns s with all Unicode letters mapped to their lower case.
+trusted
 decreases _
 func ToLower(s string) string
 
 // ToTitle returns a copy of the string s with all Unicode letters mapped to
 // their Unicode title case.
+trusted
 decreases _
 func ToTitle(s string) string // { return Map(unicode.ToTitle, s) }
 
@@ -269,9 +286,11 @@ func ToTitleSpecial(c unicode.SpecialCase, s string) string {
 
 // ToValidUTF8 returns a copy of the string s with each run of invalid UTF-8 byte sequences
 // replaced by the replacement string, which may be empty.
+trusted
 func ToValidUTF8(s, replacement string) string
 
 // isSeparator reports whether the rune could mark a word boundary.
+trusted
 func isSeparator(r rune) bool /*{
 	// ASCII alphanumerics and underscore are not separators
 	if r <= 0x7F {
@@ -298,6 +317,7 @@ func isSeparator(r rune) bool /*{
 
 // Title returns a copy of the string s with all Unicode letters that begin words
 // mapped to their Unicode title case.
+trusted
 func Title(s string) string 
 
 // TrimLeftFunc returns a slice of the string s with all leading
@@ -352,6 +372,7 @@ func LastIndexFunc(s string, f func(rune) bool) int {
 
 // Trim returns a slice of the string s with all leading and
 // trailing Unicode code points contained in cutset removed.
+trusted
 decreases _
 func Trim(s, cutset string) string /*{
 	if s == "" || cutset == "" {
@@ -365,6 +386,7 @@ func Trim(s, cutset string) string /*{
 // Unicode code points contained in cutset removed.
 //
 // To remove a prefix, use TrimPrefix instead.
+trusted
 decreases _
 func TrimLeft(s, cutset string) string /*{
 	if s == "" || cutset == "" {
@@ -378,6 +400,7 @@ func TrimLeft(s, cutset string) string /*{
 // Unicode code points contained in cutset removed.
 //
 // To remove a suffix, use TrimSuffix instead.
+trusted
 decreases _
 func TrimRight(s, cutset string) string /*{
 	if s == "" || cutset == "" {
@@ -389,10 +412,12 @@ func TrimRight(s, cutset string) string /*{
 
 // TrimSpace returns a slice of the string s, with all leading
 // and trailing white space removed, as defined by Unicode.
+trusted
 func TrimSpace(s string) string
 
 // TrimPrefix returns s without the provided leading prefix string.
 // If s doesn't start with prefix, s is returned unchanged.
+trusted
 func TrimPrefix(s, prefix string) string /*{
 	if HasPrefix(s, prefix) {
 		return s[len(prefix):]
@@ -403,6 +428,7 @@ func TrimPrefix(s, prefix string) string /*{
 
 // TrimSuffix returns s without the provided trailing suffix string.
 // If s doesn't end with suffix, s is returned unchanged.
+trusted
 decreases _
 func TrimSuffix(s, suffix string) string /*{
 	if HasSuffix(s, suffix) {
@@ -413,6 +439,7 @@ func TrimSuffix(s, suffix string) string /*{
 
 // Replace returns a copy of the string s with the first n
 // non-overlapping instances of old replaced by new.
+trusted
 func Replace(s, oldS, newS string, n int) string 
 
 // ReplaceAll returns a copy of the string s with all
@@ -424,8 +451,10 @@ func ReplaceAll(s, oldS, newS string) string {
 // EqualFold reports whether s and t, interpreted as UTF-8 strings,
 // are equal under Unicode case-folding, which is a more general
 // form of case-insensitivity.
+trusted
 func EqualFold(s, t string) bool
 
 // Index returns the index of the first instance of substr in s, or -1 if substr is not present in s.
+trusted
 decreases _
 func Index(s, substr string) int

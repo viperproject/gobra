@@ -21,6 +21,7 @@ func Area(s pkg1.Shape) (ret int) {
   return s.Area()
 }
 
+trusted
 requires d > 0
 ensures ret > 0
 func abstractFunction(d int) (ret int)

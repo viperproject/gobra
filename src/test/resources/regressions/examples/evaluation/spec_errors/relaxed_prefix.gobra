@@ -70,6 +70,7 @@ func is_relaxed_prefix (pat []int, s []int) (res bool, ghost pivot int) {
 // Proof Utility: dump a slice into a sequence.
 // parallel_search_and_replace has a complete version.
 ghost
+trusted
 requires forall i int :: 0 <= i && i < len(s) ==> acc(&s[i])
 ensures len(s) == len(xs)
 ensures forall i int :: 0 <= i && i < len(s) ==> s[i] == xs[i]

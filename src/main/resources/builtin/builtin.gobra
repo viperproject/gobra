@@ -38,10 +38,12 @@ type error interface {
 // goroutine. Because Gobra does not support defer statements yet,
 // a panic is modeled as an unrecoverable error in the program and
 // a correct program must never call it.
+trusted
 requires false
 func panic(v interface{})
 
 ghost
+trusted
 requires p()
 ensures  Invariant(p)
 decreases

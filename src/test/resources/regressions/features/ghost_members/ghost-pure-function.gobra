@@ -81,4 +81,5 @@ pure func test5(s seq[int]) int {
 
 // calling this function with an argument of ghost type leads to a type-error
 // thus, no type error at call site implies that the argument is non-ghost
+trusted
 func isNonGhost(n int)

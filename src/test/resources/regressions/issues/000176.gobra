@@ -7,20 +7,24 @@ pred inv1(v int32) {
 	v == 42
 }
 
+trusted
 requires inv1(42)
 func test0()
 
 // Example provided by Linard
+trusted
 requires inv1{_}(42)
 func test1()
 
 // Gobra infers adequate type for each argument, despite being equal expressions
 pred inv2(a int, b uint32)
+trusted
 requires inv2{_, _}(42, 42)
 func test2()
 
 // Gobra figures out the correct type of 42 here: int for the
 // first precondition and uint32 for the second
+trusted
 requires inv2{_, 42}(42)
 requires inv2{42, _}(42)
 func test3()
@@ -32,6 +36,7 @@ type T struct {
 pred (r T) inv3()
 
 // used to crash in previous versions of Gobra
+trusted
 requires (T{42}).inv3{}();
 func test4()
 

@@ -20,6 +20,7 @@ func test2() {
 	strSlice := str[l:h]
 }
 
+trusted
 ensures 0 <= res && res < 5
 func f() (res int)
 

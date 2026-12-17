@@ -21,9 +21,11 @@ func testIsChannelPredicateIsIndependantOfAddressability() {
   testCall2(c2)
 }
 
+trusted
 requires c.IsChannel() && c.BufferSize() == 0
 ensures c.IsChannel() && c.BufferSize() == 0
 func testCall1(c chan int)
 
+trusted
 requires c.SendChannel()
 func testCall2(c chan int)

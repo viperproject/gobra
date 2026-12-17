@@ -52,6 +52,7 @@ func multipleReturns(x int) (int, int) {
 }
 
 // Abstract functions are not checked by default
+trusted
 decreases
 pure func abstractFunc(x int) (int)
 

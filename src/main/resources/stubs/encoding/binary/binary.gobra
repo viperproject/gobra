@@ -253,6 +253,7 @@ pure func (b bigEndian) GoString() (res string) { return "binary.BigEndian" }
 // must be a fixed-size value or a slice of fixed-size values, or a pointer to such data.
 // If v is neither of these, Size returns -1.
 // (joao) requires support for the reflect package
+trusted
 decreases
 func Size(v interface{}) int /*{
 	return dataSize(reflect.Indirect(reflect.ValueOf(v)))

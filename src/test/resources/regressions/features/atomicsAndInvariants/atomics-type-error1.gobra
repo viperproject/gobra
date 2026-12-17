@@ -3,12 +3,14 @@
 
 package pkg
 
+trusted
 preserves acc(x)
 ensures   b ==> *x == newv && old(*x) == oldv
 ensures   !b ==> *x == old(*x) && old(*x) != oldv
 decreases
 atomic func CAS(x *int, oldv int, newv int) (b bool)
 
+trusted
 preserves acc(x)
 decreases
 atomic func Get(x *int) int
@@ -65,6 +67,7 @@ func fail4() {
 	)
 }
 
+trusted
 decreases
 func nonAtomicOp()
 
@@ -86,6 +89,7 @@ func fail6() {
 }
 
 ghost
+trusted
 opensInvariants
 decreases
 func ghostOpensInvs()

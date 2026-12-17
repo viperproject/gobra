@@ -15,6 +15,7 @@ type bar interface {
 
 type test int
 
+trusted
 func (x test) f()
 
 //:: ExpectedOutput(type_error)

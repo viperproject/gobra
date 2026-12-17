@@ -5,6 +5,7 @@ package GhostStructComparisonFail02
 
 // tests that a ghost struct literal is not comparable to an actual struct literal
 
+trusted
 ensures res == ghost struct {Number int}{Number: 42}
 func foo() (ghost res ghost struct {Number int})
 

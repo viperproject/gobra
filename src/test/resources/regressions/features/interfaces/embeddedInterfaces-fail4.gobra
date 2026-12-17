@@ -17,8 +17,10 @@ type bar interface {
 
 type test int
 
+trusted
 func (x test) f()
 
+trusted
 ensures res == 5
 decreases
 pure func (x test) g() (res int)

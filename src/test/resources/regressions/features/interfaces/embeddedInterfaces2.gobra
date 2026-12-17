@@ -22,12 +22,14 @@ type bar interface {
 
 type test int
 
+trusted
 func (x test) f()
 
 pred (x test) Mem()
 
 pred (x test) FooMem()
 
+trusted
 ensures res == 5
 decreases
 pure func (x test) g() (res int)

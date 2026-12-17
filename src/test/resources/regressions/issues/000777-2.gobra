@@ -4,6 +4,7 @@
 package issue000777
 
 ghost
+trusted
 requires i > 0
 decreases i
 pure func h(i int) (res int)

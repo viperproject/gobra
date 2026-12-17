@@ -60,8 +60,8 @@ func (xs *list) contains(value int) bool {
 ```
 - Functions and methods can be annotated with pre and postconditions. If omitted, they default to `true`.
 - Functions and methods are verified modularly. A call only uses the specification of the callee and cannot peek inside the body.
-- The body (including `{}`) may be omitted. In this case, Gobra assumes that the specification holds.
 - A function or method can be annotated with the `trusted` flag. Gobra then assumes the specification holds and ignores the body.
+- The body (including `{}`) may be omitted. In this case, Gobra assumes that the specification holds, i.e., that there exists an implementation satisfying it. Since this assumption is not checked, such abstract functions and methods must be annotated with the `trusted` flag.
 
 #### Predicates
 

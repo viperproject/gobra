@@ -9,6 +9,7 @@ func foo(s []int) {
   n := s[0]
 }
 
+trusted
 requires forall i int :: { &s[i] } 0 <= i && i < len(s) ==> acc(&s[i])
 requires forall i, j int :: { s[i], s[j] } 0 <= i && i < j && j < len(s) ==> s[i] != s[j] // injectivity
 requires forall i int :: { s[i] } 0 <= i && i < len(s) ==> acc(s[i])

@@ -10,6 +10,7 @@ pure func more(x int) int {
 }
 
 ghost /* lemma */
+trusted
 decreases x
 ensures x < more(x)
 func increasing(x int)

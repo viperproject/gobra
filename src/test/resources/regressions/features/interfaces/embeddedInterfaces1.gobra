@@ -33,8 +33,10 @@ type bar interface {
 
 type test int
 
+trusted
 func (x test) f()
 
+trusted
 ensures res == 5
 decreases
 pure func (x test) g() (res int)
@@ -43,28 +45,35 @@ test implements foo
 
 type test1 int
 
+trusted
 ensures 0 <= res
 func (x test1) h() (res int)
 
+trusted
 ensures res == 5
 decreases
 pure func (x test1) g() (res int)
 
+trusted
 func (x test1) f()
 
 test1 implements foo1
 
 type test2 int
 
+trusted
 func (x test2) f()
 
+trusted
 ensures res == 5
 decreases
 pure func (x test2) g() (res int)
 
+trusted
 ensures 1 <= res
 func (x test2) h() (res int)
 
+trusted
 func (x test2) h1()
 
 func main() {

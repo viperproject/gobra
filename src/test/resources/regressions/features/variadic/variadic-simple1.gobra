@@ -39,12 +39,19 @@ func test1() {
 	Set([]int{2, 4}...)
 }
 
+trusted
 func f0(a ...int)
+trusted
 func f1(a int, b ...int)
+trusted
 func f2(...int)
+trusted
 func f3(int, ...int)
+trusted
 func f4(int, ...bool)
+trusted
 func multipleInt() (int, int, int)
+trusted
 func multipleBool() (int, bool, bool)
 
 // Go function chaining works with variadic functions
@@ -56,12 +63,14 @@ func test2() {
 	f4(multipleBool())
 }
 
+trusted
 func f5(...[]int)
 func test3() {
 	f5([]int{1}, []int{2})
 }
 
 ghost
+trusted
 decreases
 func SetGhost(ghost a ...int)
 func test4() {
@@ -74,12 +83,14 @@ func test4() {
 	SetGhost(v2...)
 }
 
+trusted
 func g(a ...interface{})
 func test5() {
 	g([](interface{}){1, 2, 3})
 	g(true, 1, []int{1, 2})
 }
 
+trusted
 func h(a int, b ...int)
 func test6() {
 	h(1)

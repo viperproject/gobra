@@ -13,6 +13,7 @@ type T interface {
     f() int
 }
 
+trusted
 mayInit
 func newT() T
 

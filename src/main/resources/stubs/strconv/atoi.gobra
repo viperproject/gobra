@@ -22,6 +22,7 @@ type NumError struct {
 	Err  error  // the reason the conversion failed (e.g. ErrRange, ErrSyntax, etc.)
 }
 
+trusted
 requires p > 0
 requires acc(e, p)
 ensures acc(e, p)
@@ -51,6 +52,7 @@ pure func Exp(base uint64, exp int) (res uint64) {
 }
 
 // ParseUint is like ParseInt but for unsigned numbers.
+trusted
 requires base == 0 || (2 <= base && base <= 36)
 requires bitSize > 0 && bitSize <= 64
 ensures retErr == nil ==> (ret >= 0 && ret < Exp(2, bitSize))
@@ -59,10 +61,12 @@ func ParseUint(s string, base int, bitSize int) (ret uint64, retErr error)
 
 // ParseInt interprets a string s in the given base (0, 2 to 36) and
 // bit size (0 to 64) and returns the corresponding value i.
+trusted
 requires base == 0 || (2 <= base && base <= 36)
 decreases _
 func ParseInt(s string, base int, bitSize int) (i int64, err error)
 
 // Atoi is equivalent to ParseInt(s, 10, 0), converted to type int.
+trusted
 decreases _
 func Atoi(s string) (int, error)

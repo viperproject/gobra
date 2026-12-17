@@ -38,16 +38,19 @@ pred (ipnet *IPNet) Mem() {
 
 // IPv4 returns the IP address (in 16-byte form) of the
 // IPv4 address a.b.c.d.
+trusted
 ensures len(res) == 4 && forall i int :: 0 <= i && i < len(res) ==> acc(&res[i])
 func IPv4(a, b, c, d byte) (res IP)
 
 // IPv4Mask returns the IP mask (in 4-byte form) of the
 // IPv4 mask a.b.c.d.
+trusted
 ensures len(res) == 4 && forall i int :: 0 <= i && i < len(res) ==> acc(&res[i])
 func IPv4Mask(a, b, c, d byte) (res IPMask)
 
 // CIDRMask returns an IPMask consisting of 'ones' 1 bits
 // followed by 0s up to a total length of 'bits' bits.
+trusted
 requires bits >= 0
 ensures forall i int :: 0 <= i && i < len(res) ==> acc(&res[i])
 func CIDRMask(ones, bits int) (res IPMask)
@@ -78,12 +81,14 @@ var (
 
 // IsUnspecified reports whether ip is an unspecified address, either
 // the IPv4 address "0.0.0.0" or the IPv6 address "::".
+trusted
 preserves forall i int :: 0 <= i && i < len(ip) ==> acc(&ip[i], 1/10000)
 func (ip IP) IsUnspecified() bool /*{
 	return ip.Equal(IPv4zero) || ip.Equal(IPv6unspecified)
 }*/
 
 // IsLoopback reports whether ip is a loopback address.
+trusted
 preserves forall i int :: 0 <= i && i < len(ip) ==> acc(&ip[i], 1/10000)
 func (ip IP) IsLoopback() bool // {
 //	if ip4 := ip.To4(); ip4 != nil {
@@ -93,23 +98,28 @@ func (ip IP) IsLoopback() bool // {
 //}
 
 // IsMulticast reports whether ip is a multicast address.
+trusted
 preserves forall i int :: 0 <= i && i < len(ip) ==> acc(&ip[i], 1/10000)
 func (ip IP) IsMulticast() bool
 
 // IsInterfaceLocalMulticast reports whether ip is an interface-local multicast address.
+trusted
 preserves forall i int :: 0 <= i && i < len(ip) ==> acc(&ip[i], 1/10000)
 func (ip IP) IsInterfaceLocalMulticast() bool
 
 // IsLinkLocalMulticast reports whether ip is a link-local multicast address.
+trusted
 preserves forall i int :: 0 <= i && i < len(ip) ==> acc(&ip[i], 1/10000)
 func (ip IP) IsLinkLocalMulticast() bool 
 
 // IsLinkLocalUnicast reports whether ip is a link-local unicast address.
+trusted
 preserves forall i int :: 0 <= i && i < len(ip) ==> acc(&ip[i], 1/10000)
 func (ip IP) IsLinkLocalUnicast() bool 
 
 // IsGlobalUnicast reports whether ip is a global unicast
 // address.
+trusted
 preserves forall i int :: 0 <= i && i < len(ip) ==> acc(&ip[i], 1/10000)
 func (ip IP) IsGlobalUnicast() bool /*{
 	return (len(ip) == IPv4len || len(ip) == IPv6len) &&
@@ -142,6 +152,7 @@ func (ip IP) To4() (res IP) {
 	return nil
 }
 
+trusted
 pure
 requires forall i int :: 0 <= i && i < len(s) ==> acc(&s[i])
 decreases _
@@ -162,13 +173,16 @@ func (ip IP) To16() (res IP) {
 }
 
 // DefaultMask returns the default IP mask for the IP address ip.
+trusted
 preserves forall i int :: 0 <= i && i < len(ip) ==> acc(&ip[i], 1/10000)
 func (ip IP) DefaultMask() IPMask
 
 // Mask returns the result of masking the IP address ip with mask.
+trusted
 preserves forall i int :: 0 <= i && i < len(ip) ==> acc(&ip[i], 1/10000)
 func (ip IP) Mask(mask IPMask) IP
 
+trusted
 preserves forall i int :: 0 <= i && i < len(ip) ==> acc(&ip[i], 1/10000)
 decreases _
 func (ip IP) String() string
@@ -189,11 +203,13 @@ func (ip IP) MarshalText() (res []byte, err error) {
 	return []byte(ip.String()), nil
 }
 
+trusted
 preserves forall i int :: 0 <= i && i < len(ip) ==> acc(&ip[i], 1/10000)
 func hexString(ip IP) string
 
 // UnmarshalText implements the encoding.TextUnmarshaler interface.
 // The IP address is expected in a form accepted by ParseIP.
+trusted
 preserves acc(ip)
 preserves forall i int :: 0 <= i && i < len(text) ==> acc(&text[i], 1/10000)
 ensures forall i int :: 0 <= i && i < len(*ip) ==> acc(&((*ip)[i]))
@@ -202,6 +218,7 @@ func (ip *IP) UnmarshalText(text []byte) error
 // Equal reports whether ip and x are the same IP address.
 // An IPv4 address and that same address in IPv6 form are
 // considered to be equal.
+trusted
 preserves forall i int :: 0 <= i && i < len(ip) ==> acc(&ip[i], 1/10000)
 preserves forall i int :: 0 <= i && i < len(x) ==> acc(&x[i], 1/10000)
 decreases _
@@ -219,14 +236,17 @@ func (ip IP) Equal(x IP) bool // {
 //}
 
 // Size returns the number of leading ones and total bits in the mask.
+trusted
 preserves forall i int :: 0 <= i && i < len(m) ==> acc(&m[i], 1/10000)
 func (m IPMask) Size() (ones, bits int)
 
 // String returns the hexadecimal form of m, with no punctuation.
+trusted
 preserves forall i int :: 0 <= i && i < len(m) ==> acc(&m[i], 1/10000)
 func (m IPMask) String() string 
 
 // Contains reports whether the network includes ip.
+trusted
 preserves acc(n) && forall i int :: 0 <= i && i < len(n.IP) ==> acc(&(n.IP)[i], 1/10000)
 preserves forall i int :: 0 <= i && i < len(ip) ==> acc(&ip[i], 1/10000)
 func (n *IPNet) Contains(ip IP) bool
@@ -236,12 +256,14 @@ func (n *IPNet) Network() string { return "ip+net" }
 
 // String returns the CIDR notation of n like "192.0.2.0/24"
 // or "2001:db8::/48" as defined in RFC 4632 and RFC 4291.
+trusted
 preserves acc(n)
 preserves forall i int :: 0 <= i && i < len(n.IP) ==> acc(&(n.IP)[i], 1/10000)
 preserves forall i int :: 0 <= i && i < len(n.Mask) ==> acc(&(n.Mask)[i], 1/10000)
 func (n *IPNet) String() string
 
 // ParseIP parses s as an IP address, returning the result.
+trusted
 ensures forall i int :: 0 <= i && i < len(res) ==> acc(&res[i])
 decreases _
 func ParseIP(s string) (res IP)
@@ -249,6 +271,7 @@ func ParseIP(s string) (res IP)
 // ParseCIDR parses s as a CIDR notation IP address and prefix length,
 // like "192.0.2.0/24" or "2001:db8::/32", as defined in
 // RFC 4632 and RFC 4291.
+trusted
 ensures err == nil ==> acc(ipnet)
 ensures forall i int :: 0 <= i && i < len(ip) ==> acc(&ip[i])
 func ParseCIDR(s string) (ip IP, ipnet *IPNet, err error)

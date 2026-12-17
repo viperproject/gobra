@@ -10,4 +10,5 @@ func foo() {
   test(b)
 }
 
+trusted
 func test(b bool)

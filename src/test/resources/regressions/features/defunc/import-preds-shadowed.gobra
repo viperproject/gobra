@@ -24,9 +24,11 @@ func makeFoo() (res shadowed.Foo) {
 }
 
 // `shadowed.Bar{1}` is an imported fpredicate constructor; it should be rewritten.
+trusted
 requires shadowed.Bar{1}()
 func usesImportedPred()
 
 // `Foo{1}` references the *local* `Foo` predicate; it should also be rewritten.
+trusted
 requires Foo{1}()
 func usesLocalPred()

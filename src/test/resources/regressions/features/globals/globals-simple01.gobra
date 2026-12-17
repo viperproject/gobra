@@ -15,10 +15,12 @@ var B@, C@ = f()
 var _ = g()
 var D@ struct{}
 
+trusted
 mayInit
 decreases
 func f() (int, bool)
 
+trusted
 mayInit
 decreases
 func g() interface{}

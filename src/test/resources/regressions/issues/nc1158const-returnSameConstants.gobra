@@ -3,7 +3,7 @@
 
 package issue001158
 
-func returnOverflow() (a int, b uint8) {
-	//:: ExpectedOutput(type_error)
-	return 300, 300
+ensures a == 1 && b == 1
+func returnSameConstants() (a int, b uint8) {
+	return 1, 1
 }

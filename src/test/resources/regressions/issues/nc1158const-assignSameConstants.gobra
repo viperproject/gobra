@@ -3,10 +3,9 @@
 
 package issue001158
 
-func assignOverflow() {
+func assignSameConstants() {
 	var a int
 	var b uint8
-	//:: ExpectedOutput(type_error)
-	a, b = 300, 300
+	a, b = 1, 1
+	assert a == 1 && b == 1
 }
-

@@ -1,0 +1,12 @@
+// Any copyright is dedicated to the Public Domain.
+// http://creativecommons.org/publicdomain/zero/1.0/
+
+package issue001158
+
+// `1/2` is integer division for `int`, but a fractional permission for `perm`
+ghost
+ensures a == 0 && p == 1/2
+func returnIntAndPerm() (a int, p perm) {
+	return 1/2, 1/2
+}
+

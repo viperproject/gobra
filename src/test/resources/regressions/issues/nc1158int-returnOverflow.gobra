@@ -1,0 +1,9 @@
+// Any copyright is dedicated to the Public Domain.
+// http://creativecommons.org/publicdomain/zero/1.0/
+
+package issue001158
+
+func returnOverflow() (a int, b uint8) {
+	//:: ExpectedOutput(type_error)
+	return 300, 300
+}

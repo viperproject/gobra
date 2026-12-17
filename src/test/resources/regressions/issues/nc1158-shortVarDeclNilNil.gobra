@@ -1,0 +1,27 @@
+// Any copyright is dedicated to the Public Domain.
+// http://creativecommons.org/publicdomain/zero/1.0/
+
+package issue001158
+
+requires e == nil
+func callee(s []int, e error) {}
+
+requires len(es) == n
+requires forall j int :: 0 <= j && j < len(es) ==> acc(&es[j]) && es[j] == nil
+func variadicCallee(n int, es ...error)
+
+type pair struct {
+	s []int
+	e error
+}
+
+pred errIsNil(s []int, e error) {
+	e == nil
+}
+
+func shortVarDeclNilNil() {
+	var s []int
+	var e error
+	n, s, e := 1, nil, nil
+	assert n == 1 && e == nil
+}

@@ -1,0 +1,12 @@
+// Any copyright is dedicated to the Public Domain.
+// http://creativecommons.org/publicdomain/zero/1.0/
+
+package issue001158
+
+// `n` is declared and gets the default type `int`, whereas `b` is reused and has type `uint8`
+func shortVarDeclSameConstants() {
+	var b uint8
+	n, b := 1, 1
+	assert n == 1 && b == 1
+}
+

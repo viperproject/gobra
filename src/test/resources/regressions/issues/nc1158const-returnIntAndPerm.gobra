@@ -6,6 +6,7 @@ package issue001158
 // `1/2` is integer division for `int`, but a fractional permission for `perm`
 ghost
 ensures a == 0 && p == 1/2
+decreases
 func returnIntAndPerm() (a int, p perm) {
 	return 1/2, 1/2
 }

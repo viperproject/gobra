@@ -19,23 +19,27 @@ pred (wg *WaitGroup) UnitDebt(p pred())
 pred (wg *WaitGroup) Token(t pred())
 
 ghost
+trusted
 requires g.WaitGroupP()
 decreases _
 pure func (g *WaitGroup) WaitMode() bool
 
 ghost
+trusted
 requires acc(g) && *g == WaitGroup{}
 ensures g.WaitGroupP() && !g.WaitMode()
 decreases _
 func (g *WaitGroup) Init()
 
 ghost
+trusted
 requires g.WaitGroupP()
 ensures g.WaitGroupP() && !g.WaitMode()
 decreases _
 func (g *WaitGroup) UnsetWaitMode()
 
 ghost
+trusted
 requires p > 0
 requires acc(g.WaitGroupP(), p)
 requires !g.WaitMode() && g.UnitDebt(P)
@@ -44,6 +48,7 @@ decreases _
 func (g *WaitGroup) Start(ghost p perm, ghost P pred())
 
 ghost
+trusted
 requires p >= 0
 requires q > 0
 requires p + q == 1
@@ -57,6 +62,7 @@ func (g *WaitGroup) SetWaitMode(ghost p perm, ghost q perm)
 // without support for magic wands. This corresponds to the first viewshift introduced in remark 8 of Martin's
 // latest proposal for WaitGroups (as of 21/01/2021)
 ghost
+trusted
 requires P() && g.UnitDebt(P)
 ensures g.UnitDebt(PredTrue{})
 decreases _
@@ -65,18 +71,21 @@ func (g *WaitGroup) PayDebt(ghost P pred())
 // Simplified version of the debt redistribution rule, instantiated with P == { PredTrue{} } and Q == { R }.
 // This is the only rule that generates a Token.
 ghost
+trusted
 requires g.UnitDebt(PredTrue{})
 ensures g.UnitDebt(R) && g.Token(R)
 decreases _
 func (g *WaitGroup) GenerateTokenAndDebt(ghost R pred())
 
 ghost
+trusted
 requires R()
 ensures g.Token(R)
 decreases _
 func (g *WaitGroup) GenerateToken(ghost R pred())
 
 // Simplified version of Add as proposed in page 8 of Martin's latest document (as of 21/01/2021)
+trusted
 requires p >= 0
 requires n > 0 && p > 0 ==> acc(g.WaitGroupP(), p) && !g.WaitMode()
 requires (n > 0 && p == 0) ==> g.UnitDebt(P)
@@ -89,10 +98,12 @@ ensures (n > 0 && p > 0) ==> g.WaitMode() == old(g.WaitMode())
 decreases _
 func (g *WaitGroup) Add(n int, ghost p perm, ghost P pred())
 
+trusted
 requires g.UnitDebt(PredTrue{})
 decreases _
 func (g *WaitGroup) Done()
 
+trusted
 requires p > 0
 requires acc(g.WaitGroupP(), p)
 requires g.WaitMode()
@@ -118,6 +129,7 @@ pred CollectFractions(ghost P seq[pred()], ghost perms seq[perm]) {
 
 // Special case of the debt redistribution rule
 ghost
+trusted
 requires len(P) == len(permsP)
 requires len(Q) == len(permsQ)
 requires g.UnitDebt(CollectFractions{P ++ Q, permsP ++ permsQ})
@@ -128,6 +140,7 @@ func (g *WaitGroup) SplitSequence(ghost P seq[pred()], ghost Q seq[pred()], ghos
 
 // Special case of the debt redistribution rule
 ghost
+trusted
 requires len(P) == len(permsP)
 requires len(P) == len(permsQ)
 requires len(P) == len(permsR)

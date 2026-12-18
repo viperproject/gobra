@@ -12,6 +12,7 @@ package pkg
 
 pred Own(x *int) { acc(x) }
 
+trusted
 preserves acc(x)
 decreases
 atomic func Get(x *int) int

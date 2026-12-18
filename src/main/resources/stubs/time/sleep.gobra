@@ -9,5 +9,6 @@ package time
 
 // Sleep pauses the current goroutine for at least the duration d.
 // A negative or zero duration causes Sleep to return immediately.
+trusted
 decreases _ if d <= 0
 func Sleep(d Duration)

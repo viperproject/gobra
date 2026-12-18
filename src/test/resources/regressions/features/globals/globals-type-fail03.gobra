@@ -21,6 +21,7 @@ func callInitFunc() {
 }
 
 type T int
+trusted
 func (t T) init()
 
 func callInitMethod() {

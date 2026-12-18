@@ -3,6 +3,7 @@
 
 package pkg
 
+trusted
 func test() (res1 bool, res2 int)
 
 func client() {

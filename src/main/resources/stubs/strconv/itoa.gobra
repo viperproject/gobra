@@ -112,6 +112,7 @@ const digits = "0123456789abcdefghijklmnopqrstuvwxyz"
 // returned as the first result value; otherwise the string is returned
 // as the second result value.
 //
+trusted
 requires append_ ==> forall i int :: 0 <= i && i < len(dst) ==> acc(&dst[i])
 requires 2 <= base && base <= len(digits)
 ensures append_ ==> forall i int :: 0 <= i && i < len(d) ==> acc(&d[i])

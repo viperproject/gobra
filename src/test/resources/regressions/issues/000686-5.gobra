@@ -6,11 +6,13 @@ package pkg
 ghost type X seq[int]
 
 ghost
+trusted
 decreases
 requires x == x ++ y
 func client1(x seq[int], y X)
 
 ghost
+trusted
 decreases
 requires typeOf(y) == type[X]
 requires x == x ++ y.(X)

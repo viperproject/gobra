@@ -11,6 +11,7 @@
 package spinlock
 
 // Function signature taken from https://pkg.go.dev/sync/atomic#CompareAndSwapInt32.
+trusted
 atomic
 preserves acc(addr)
 ensures   swapped ==>

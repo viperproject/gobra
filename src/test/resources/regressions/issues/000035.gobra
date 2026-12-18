@@ -3,6 +3,7 @@
 
 package main
 
+trusted
 ensures res == struct {Number int}{Number: 42}
 func foo() (res struct {Number int})
 

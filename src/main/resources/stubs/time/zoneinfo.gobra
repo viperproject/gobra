@@ -38,6 +38,7 @@ type zoneTrans struct {
 // 	return l.get().name
 //}
 
+trusted
 ensures acc(res)
 decreases
 func FixedZone(name string, offset int) (res *Location) /*{
@@ -52,4 +53,5 @@ func FixedZone(name string, offset int) (res *Location) /*{
 	return l
 }*/
 
+trusted
 func LoadLocation(name string) (*Location, error) 

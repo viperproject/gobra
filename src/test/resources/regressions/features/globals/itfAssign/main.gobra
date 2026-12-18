@@ -16,6 +16,7 @@ func (t T) F() {
 	openDupPkgInv
 }
 
+trusted
 decreases
 func (t T) Error() string
 

@@ -5,4 +5,5 @@
 // ##(--onlyFilesWithHeader)
 package pkg1
 
+trusted
 func f(int) int

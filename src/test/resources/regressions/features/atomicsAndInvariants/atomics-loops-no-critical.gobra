@@ -5,6 +5,7 @@ package pkg
 
 pred Own(x *int) { acc(x) }
 
+trusted
 decreases
 func getRandomBool() bool
 

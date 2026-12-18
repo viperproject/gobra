@@ -22,6 +22,7 @@ type VariadicBool interface {
 
 type Implementation struct{}
 
+trusted
 func (x *Implementation) F(xs ...int)
 
 *Implementation implements VariadicInt

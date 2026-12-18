@@ -3,6 +3,7 @@
 
 package pkg
 
+// @ trusted
 // @ ensures res.RecvChannel() && res.RecvGivenPerm()()
 func c() (res <-chan struct{})
 

@@ -174,10 +174,12 @@ requires e.Mem()
 decreases
 pure func (e *OpError) Unwrap() error { return unfolding e.Mem() in e.Err }
 
+trusted
 requires acc(e.Mem())
 ensures acc(e.Mem())
 func (e *OpError) Error() string 
 
+trusted
 requires acc(e.Mem(), 1/1000)
 ensures acc(e.Mem(), 1/1000)
 func (e *OpError) Timeout() bool /*{
@@ -189,6 +191,7 @@ func (e *OpError) Timeout() bool /*{
 	return ok && t.Timeout()
 }*/
 
+trusted
 requires acc(e.Mem(), 1/1000)
 ensures acc(e.Mem(), 1/1000)
 func (e *OpError) Temporary() bool /*{
@@ -220,6 +223,7 @@ type ParseError struct {
 	Text string
 }
 
+trusted
 requires acc(e)
 ensures acc(e)
 func (e *ParseError) Error() string
@@ -270,6 +274,7 @@ ensures !res
 
 type UnknownNetworkError string
 
+trusted
 func (e UnknownNetworkError) Error() string   // { return "unknown network " + string(e) }
 ensures !res
 decreases

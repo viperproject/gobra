@@ -3,6 +3,7 @@
 
 package main
 
+trusted
 ensures res == int64(i)
 func to64(i int8) (res int64)
 

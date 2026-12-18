@@ -6,6 +6,7 @@ package issue190
 // ##(-I ./000190/)
 import B "pkg"
 
+trusted
 requires acc(t)
 requires *t == B.T{}
 func nonInitialized(t *B.T)

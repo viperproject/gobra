@@ -24,6 +24,7 @@ func foo(x, y, z int) {
 }
 
 ghost
+trusted
 ensures x <= y
 ensures y <= z
 decreases

@@ -20,6 +20,7 @@ pred Mem(x *int) {
 	acc(x)
 }
 
+trusted
 requires Mem(x)
 requires unfolding Mem(x) in low(*x)
 func test2(x *int)

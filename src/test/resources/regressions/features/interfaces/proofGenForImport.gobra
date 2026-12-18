@@ -15,5 +15,6 @@ func client() {
     impl.LibraryFn()
 }
 
+trusted
 ensures acc(res) && res.Itf != nil
 func getImpl() (res *pkg.ImplPkgState)

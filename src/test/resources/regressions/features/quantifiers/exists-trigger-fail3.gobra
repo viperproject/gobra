@@ -3,6 +3,7 @@
 
 package pkg;
 
+trusted
 func foo (ghost n int) bool
 
 // invalid trigger: impure invocation pattern

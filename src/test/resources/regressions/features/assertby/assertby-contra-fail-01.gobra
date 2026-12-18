@@ -11,6 +11,7 @@ func foo(x, y int) {
 }
 
 ghost
+trusted
 ensures x <= y
 decreases
 func mylemma(x, y int)

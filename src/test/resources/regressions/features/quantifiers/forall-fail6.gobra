@@ -3,6 +3,7 @@
 
 package pkg;
 
+trusted
 func foo(ghost n int) bool
 
 // invalid: quantifier body isn't pure.

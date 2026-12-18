@@ -3,5 +3,6 @@
 
 package bar
 
+trusted
 requires c.IsChannel() && c.BufferSize() == 0
 func useChannel(c chan<- int)

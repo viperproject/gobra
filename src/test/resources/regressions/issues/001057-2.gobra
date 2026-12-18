@@ -18,6 +18,7 @@ pred ProgramShape(p *Program, frac perm) {
 }
 
 ghost
+trusted
 pure
 requires acc(ProgramShape(p, 1/2))
 decreases

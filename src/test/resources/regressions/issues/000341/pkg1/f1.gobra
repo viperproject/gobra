@@ -21,6 +21,7 @@ pred (h HostSVC) Mem() {
 	}
 }
 
+trusted
 func (h HostSVC) String() string
 
 func (h HostSVC) Network() string {

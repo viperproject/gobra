@@ -5,6 +5,7 @@ package main
 
 import "net"
 
+trusted
 func ipLen(ip net.IP) int
 
 requires conn != nil

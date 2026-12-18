@@ -21,5 +21,6 @@ func doRecv(recvChan <-chan int) {
     doBoth(recvChan)
 }
 
+trusted
 requires c.SendChannel() && c.RecvChannel()
 func doBoth(c chan int)

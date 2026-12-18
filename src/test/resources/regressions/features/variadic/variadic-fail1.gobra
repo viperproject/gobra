@@ -3,6 +3,7 @@
 
 package variadic
 
+trusted
 func Set(...int)
 
 func test1() {
@@ -22,7 +23,9 @@ func test3() {
 	Set(arr...) // only slices can be unpacked
 }
 
+trusted
 func acceptIntMultipleBool(a int, b ...bool)
+trusted
 func multipleInt() (int, int, int)
 func test4() {
 	//:: ExpectedOutput(type_error)
@@ -44,6 +47,7 @@ func test8(...int, b ...int)
 //:: ExpectedOutput(type_error)
 func test9(a, b ...int)
 
+trusted
 func f(...int)
 func test10() {
 	//:: ExpectedOutput(type_error)

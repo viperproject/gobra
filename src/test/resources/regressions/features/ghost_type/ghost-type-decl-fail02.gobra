@@ -17,19 +17,23 @@ ghost type SetAlias = set[int]
 //:: ExpectedOutput(type_error)
 func actualFn1a(a NamedGhostStructDef) // fails as `a` must be ghost
 
+trusted
 func actualFn1b(ghost a NamedGhostStructDef)
 
 //:: ExpectedOutput(type_error)
 func actualFn2a(a NamedGhostStructAlias) // fails as `a` must be ghost
 
+trusted
 func actualFn2b(ghost a NamedGhostStructAlias)
 
 //:: ExpectedOutput(type_error)
 func actualFn3a(a SetDef) // fails as `a` must be ghost
 
+trusted
 func actualFn3b(ghost a SetDef)
 
 //:: ExpectedOutput(type_error)
 func actualFn4a(a SetAlias) // fails as `a` must be ghost
 
+trusted
 func actualFn4b(ghost a SetAlias)

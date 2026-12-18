@@ -7,6 +7,7 @@ package pkg
 //:: ExpectedOutput(type_error)
 var B, C, _ = f()
 
+trusted
 mayInit
 func f() (int, bool)
 

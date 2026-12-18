@@ -118,11 +118,13 @@ pure func length(xs list) int {
 }
 
 ghost
+trusted
 decreases
 ensures forall xs, ys list :: {length(concat(xs, ys))} length(concat(xs, ys)) == length(xs) + length(ys)
 func lemma1()
 
 ghost
+trusted
 decreases
 ensures forall x, y int :: {length(rep(x,y))} x >= 0 ==> length(rep(x, y)) == x
 func lemma2()

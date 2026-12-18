@@ -3,9 +3,11 @@
 
 package pkg
 
+trusted
 decreases
 pure func foo(ghost n int) bool
 
+trusted
 decreases
 pure func bar(ghost n int) bool
 

@@ -8,11 +8,13 @@ ghost type X adt {
 }
 
 ghost
+trusted
 decreases
 func foo1(x X)
 
 // ADTs can also be used as receivers:
 ghost
+trusted
 decreases
 func (x X) bar1()
 

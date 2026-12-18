@@ -4,12 +4,14 @@
 package pkg
 
 // abstract functions may be marked as atomic
+trusted
 preserves acc(x)
 ensures   b ==> *x == newv && old(*x) == oldv
 ensures   !b ==> *x == old(*x) && old(*x) != oldv
 decreases
 atomic func CAS(x *int, oldv int, newv int) (b bool)
 
+trusted
 preserves acc(x)
 decreases
 atomic func Get(x *int) int
@@ -52,6 +54,7 @@ func callTryCAS() {
 }
 
 
+trusted
 decreases
 func getRandomBool() bool
 

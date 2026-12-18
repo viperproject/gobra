@@ -1636,9 +1636,7 @@ object Desugar extends LazyLogging {
                 case (PIfClause(pre, cond, body), c) =>
                   for {
                     dPre <- maybeStmtD(ctx)(pre)(src)
-                    // The statements generated for `cond` (e.g., calls) must be emitted after `pre`.
-                    // Thus, we collect them via `prelude` instead of letting them be propagated by the writer,
-                    // which would place them before `dPre`.
+                    // calling `prelude` guarantees that `dPre` runs before `dCondPre`
                     (dCondPre, dCond) <- prelude(exprD(ctx, info)(cond))
                     dBody = blockD(ctx, info)(body)
                     els <- seqn(c)

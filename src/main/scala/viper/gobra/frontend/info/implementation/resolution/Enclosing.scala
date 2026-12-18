@@ -201,6 +201,11 @@ trait Enclosing { this: TypeInfoImpl =>
           case p: PReturn => Some(typ(enclosingCodeRootWithResult(p).result.outs(p.exps.indexWhere(_ eq n))))
             // no defer stmt
           case p: PExpCompositeVal => Some(expectedMiscType(p))
+          // `f(nil...)` passes a nil slice whose type is determined by the variadic parameter of `f`
+          case p: PUnpackSlice => typ(p) match {
+            case Type.VariadicT(elem) => Some(Type.SliceT(elem))
+            case _ => None
+          }
           case i: PInvoke => (exprOrType(i.base), resolve(i)) match {
             case (Right(target), Some(_: ap.Conversion)) => Some(symbType(target))
             case (Left(callee), Some(p: ap.FunctionCall)) => typeOfArgument(typ(callee).asInstanceOf[Type.FunctionT].args, p.args.indexWhere(_ eq n))

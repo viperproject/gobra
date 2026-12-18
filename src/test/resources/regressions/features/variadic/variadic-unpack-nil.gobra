@@ -1,0 +1,46 @@
+// Any copyright is dedicated to the Public Domain.
+// http://creativecommons.org/publicdomain/zero/1.0/
+
+package variadic
+
+// Go allows `nil...` as the last argument of a call to a variadic function or method,
+// since `nil` is assignable to every slice type. The callee then receives a nil slice.
+
+ensures res == len(es)
+func count(x int, es ...error) (res int) {
+	return len(es)
+}
+
+// fails if `nil...` were passed as a single element instead of as the whole slice
+requires len(es) == 0
+func onlyNil(es ...error)
+
+type T struct{}
+
+ensures res == len(xs)
+func (t T) countInts(xs ...int) (res int) {
+	return len(xs)
+}
+
+func functionCall() {
+	r := count(1, nil...)
+	assert r == 0
+}
+
+func abstractFunctionCall() {
+	onlyNil(nil...)
+}
+
+func methodCall() {
+	var t T
+	r := t.countInts(nil...)
+	assert r == 0
+}
+
+// unpacking `nil` behaves like unpacking a nil slice of the variadic type
+func sameAsNilSlice() {
+	var s []error
+	r1 := count(1, nil...)
+	r2 := count(1, s...)
+	assert r1 == r2
+}

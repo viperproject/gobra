@@ -1,0 +1,13 @@
+// Any copyright is dedicated to the Public Domain.
+// http://creativecommons.org/publicdomain/zero/1.0/
+
+package variadic
+
+// `nil...` is only allowed as the last argument of a call whose last parameter is variadic.
+
+func notVariadic(x int, es []error)
+
+func test() {
+	//:: ExpectedOutput(type_error)
+	notVariadic(1, nil...)
+}

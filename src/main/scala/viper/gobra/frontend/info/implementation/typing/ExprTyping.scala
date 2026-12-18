@@ -655,8 +655,9 @@ trait ExprTyping extends BaseTyping { this: TypeInfoImpl =>
 
 
 
-    case PUnpackSlice(elem) => underlyingType(exprType(elem)) match {
+    case p@PUnpackSlice(elem) => underlyingType(exprType(elem)) match {
       case _: SliceT => noMessages
+      case NilType => error(p, s"nil can only be unpacked as the last argument of a call to a variadic function or method", variadicParamOfUnpackedNil(p).isEmpty)
       case t => error(expr, s"Tried to unpack value of type $t, which is not a slice type")
     }
 
@@ -909,15 +910,36 @@ trait ExprTyping extends BaseTyping { this: TypeInfoImpl =>
         }
       }
 
-    case PUnpackSlice(exp) =>
+    case p@PUnpackSlice(exp) =>
       underlyingType(exprType(exp)) match {
         case SliceT(elem) => VariadicT(elem)
+        // `nil` is assignable to every slice type, so `f(nil...)` passes a nil slice whose type is determined by
+        // the variadic parameter of the callee
+        case NilType => variadicParamOfUnpackedNil(p).getOrElse(UnknownType)
         case e => violation(s"expression $e cannot be unpacked")
       }
 
     case PIota() => UNTYPED_INT_CONST
 
     case e => violation(s"unexpected expression $e")
+  }
+
+  /**
+    * Returns the variadic parameter type of the callee if `p` unpacks `nil` as the last argument of a call to a
+    * function or method whose last parameter is variadic.
+    * Calls to built-in functions such as `append` are not supported.
+    */
+  private[typing] def variadicParamOfUnpackedNil(p: PUnpackSlice): Option[VariadicT] = p match {
+    case tree.parent(n: PInvoke) if n.args.lastOption.exists(_ eq p) => resolve(n) match {
+      // the type of a built-in function depends on the types of its arguments, which would be cyclic here
+      case Some(ap.FunctionCall(_: ap.BuiltInFunctionKind, _)) => None
+      case Some(_: ap.FunctionCall) => typOfExprOrType(n.base) match {
+        case FunctionT(fArgs, _) => fArgs.lastOption.collect { case v: VariadicT => v }
+        case _ => None
+      }
+      case _ => None
+    }
+    case _ => None
   }
 
   /** Returns a non-interface type that is implied by the context if the integer expression is an untyped

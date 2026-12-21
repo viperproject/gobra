@@ -3,7 +3,7 @@
 
 // this testcase checks that domains do not get dropped by the product construction
 
-// ##(--hyperMode on)
+// ##(--hyperMode)
 
 package domainsSimple01
 

@@ -85,6 +85,8 @@ trait Context {
 
   def goEqual(lhs: in.Expr, rhs: in.Expr)(src: in.Node): CodeWriter[vpr.Exp] = typeEncoding.goEqual(this)(lhs, rhs, src)
 
+  def low(e: in.Expr)(src: in.Node): CodeWriter[vpr.Exp] = typeEncoding.low(this)(e, src)
+
   def expression(x: in.Expr): CodeWriter[vpr.Exp] = typeEncoding.finalExpression(this)(x)
 
   def triggerExpr(x: in.TriggerExpr): CodeWriter[vpr.Exp] = typeEncoding.triggerExpr(this)(x)

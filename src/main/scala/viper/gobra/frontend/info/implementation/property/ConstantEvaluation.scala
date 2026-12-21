@@ -187,7 +187,7 @@ trait ConstantEvaluation { this: TypeInfoImpl =>
         val res = for {
           constBlock <- enclosingPConstBlock(p)
           constClause <- enclosingPConstDecl(p)
-          iota = constBlock.specs.indexOf(constClause)
+          iota = constBlock.specs.indexWhere(_ eq constClause)
         } yield BigInt(iota)
         violation(res.nonEmpty, "iota expression could not be found in a constant declaration")
         res

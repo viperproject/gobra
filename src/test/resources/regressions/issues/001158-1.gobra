@@ -20,12 +20,12 @@ func assignSameConstants() {
 	assert a == 1 && b == 1
 }
 
-// `1/2` is integer division for `int`, but a fractional permission for `perm`
+// `1/2` is integer division; the fractional permission one half is written `perm(1, 2)`
 ghost
-ensures a == 0 && p == 1/2
+ensures a == 0 && p == perm(1, 2)
 decreases
 func returnIntAndPerm() (a int, p perm) {
-	return 1/2, 1/2
+	return 1/2, perm(1, 2)
 }
 
 // `n` is declared and gets the default type `int`, whereas `b` is reused and has type `uint8`

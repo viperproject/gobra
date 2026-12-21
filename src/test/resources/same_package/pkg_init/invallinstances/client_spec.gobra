@@ -8,10 +8,10 @@ import "math"
 // The id counter must have headroom left before another instance can be
 // allocated; otherwise incrementing it would overflow.
 ghost
-requires acc(PkgInv(), _)
+requires PkgInv()
 decreases
 pure func HasIdHeadroom() bool {
-	return unfolding acc(PkgInv(), _) in
+	return unfolding PkgInv() in
 		ids < math.MaxInt64
 }
 

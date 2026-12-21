@@ -10,10 +10,10 @@ package lowcomponents01
 type H struct { E uint8; M [3]byte }
 
 requires acc(h) && len(raw) >= 4
-requires forall i int :: { &raw[i] } 0 <= i && i < len(raw) ==> acc(&raw[i], 1/2)
+requires forall i int :: { &raw[i] } 0 <= i && i < len(raw) ==> acc(&raw[i], perm(1, 2))
 requires forall i int :: { &raw[i] } 0 <= i && i < 4 ==> low(raw[i])
 ensures  acc(h)
-ensures  forall i int :: { &raw[i] } 0 <= i && i < len(raw) ==> acc(&raw[i], 1/2)
+ensures  forall i int :: { &raw[i] } 0 <= i && i < len(raw) ==> acc(&raw[i], perm(1, 2))
 ensures  low(*h)
 func (h *H) Dec(raw []byte) {
 	h.E = raw[0]

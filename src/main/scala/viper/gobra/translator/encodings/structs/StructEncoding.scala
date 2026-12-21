@@ -131,6 +131,19 @@ class StructEncoding extends TypeEncoding {
     default(super.equal(ctx))(structEqual(ctx, useGoEquality = false))
 
   /**
+    * Encodes `low(e)` by components, as [[equal]].
+    *
+    * [low(e: Struct{F})] -> AND f in F: [low(e.f)] (NOTE: f ranges over actual & ghost fields)
+    */
+  override def low(ctx: Context): (in.Expr, in.Node) ==> CodeWriter[vpr.Exp] = default(super.low(ctx)) {
+    case (e :: ctx.Struct(fs), src) =>
+      val (pos, info, errT) = src.vprMeta
+      for {
+        lowFields <- sequence(fieldAccesses(e, fs).map(ctx.low(_)(src)))
+      } yield VU.bigAnd(lowFields)(pos, info, errT)
+  }
+
+  /**
     * Encodes equal operation with go semantics
     *
     * [(lhs: Struct{F}) == rhs: Struct{_}] -> AND f in actual(F): [lhs.f == rhs.f] (NOTE: f ranges only over actual fields since `goEqual` corresponds to actual comparison)

@@ -1017,7 +1017,7 @@ trait ExprTyping extends BaseTyping { this: TypeInfoImpl =>
     expr match {
       case tree.parent(p) => p match {
         case PShortVarDecl(rights, lefts, _) =>
-          val index = rights.indexOf(expr)
+          val index = rights.indexWhere(_ eq expr)
           val iden = lefts(index)
           val isDeclaration = iden == PWildcard() || isDef(lefts(index).asInstanceOf[PIdnUnk])
           // if the var is already defined and has a non-interface type T, expr must be of type T. Otherwise,
@@ -1032,7 +1032,7 @@ trait ExprTyping extends BaseTyping { this: TypeInfoImpl =>
         case PAssignmentWithOp(_, _, pAssignee) => Some(exprType(pAssignee))
 
         case PAssignment(rights, lefts) =>
-          val index = rights.indexOf(expr)
+          val index = rights.indexWhere(_ eq expr)
           lefts(index) match {
             case PBlankIdentifier() =>
               // if no type is specified, integer constants have the default type
@@ -1050,7 +1050,7 @@ trait ExprTyping extends BaseTyping { this: TypeInfoImpl =>
         case _: PMake => Some(INT_TYPE)
 
         case r: PReturn =>
-          val index = r.exps.indexOf(expr)
+          val index = r.exps.indexWhere(_ eq expr)
           val returns = returnParamsAndTypes(r)
           if (returns.size <= index) None else Some(returns(index)._1)
 

@@ -3,7 +3,7 @@
 
 package relsimple01
 
-// ##(--hyperMode extended --enableExperimentalHyperFeatures)
+// ##(--hyperMode --enableExperimentalHyperFeatures)
 
 import "math"
 

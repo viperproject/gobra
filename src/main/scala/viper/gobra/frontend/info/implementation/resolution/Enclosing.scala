@@ -166,6 +166,15 @@ trait Enclosing { this: TypeInfoImpl =>
   private def typeOfComparedOperand(n: PExpressionOrType): Option[Type] =
     Type.Single.unapply(exprOrTypeType(n)).filter(_ != Type.NilType)
 
+  /**
+    * Returns the type of the argument at position `index` of a call to a callee with parameter types `params`.
+    * If the last parameter is variadic, all arguments at or after its position have the variadic element type.
+    */
+  private def typeOfArgument(params: Vector[Type], index: Int): Option[Type] = params.lastOption match {
+    case Some(Type.VariadicT(elem)) if index >= params.length - 1 => Some(elem)
+    case _ => params.lift(index)
+  }
+
   def nilType(nil: PNilLit): Option[Type] = {
 
     @tailrec
@@ -176,8 +185,8 @@ trait Enclosing { this: TypeInfoImpl =>
           case PVarDecl(t, _, _, _) => t.map(symbType)
           case _: PExpressionStmt => None
           case PSendStmt(channel, `n`) => Some(typ(channel).asInstanceOf[Type.ChannelT].elem)
-          case PAssignment(right, left) => Some(typ(left(right.indexOf(n))))
-          case PShortVarDecl(right, left, _) => Some(typ(left(right.indexOf(n))))
+          case PAssignment(right, left) => Some(typ(left(right.indexWhere(_ eq n))))
+          case PShortVarDecl(right, left, _) => Some(typ(left(right.indexWhere(_ eq n))))
             // no if statement
           case _: PExprSwitchStmt => None
           case s: PTypeSwitchCase => s match {
@@ -189,14 +198,14 @@ trait Enclosing { this: TypeInfoImpl =>
           }
             // no for stmt
             // no go stmt
-          case p: PReturn => Some(typ(enclosingCodeRootWithResult(p).result.outs(p.exps.indexOf(n))))
+          case p: PReturn => Some(typ(enclosingCodeRootWithResult(p).result.outs(p.exps.indexWhere(_ eq n))))
             // no defer stmt
           case p: PExpCompositeVal => Some(expectedMiscType(p))
           case i: PInvoke => (exprOrType(i.base), resolve(i)) match {
             case (Right(target), Some(_: ap.Conversion)) => Some(symbType(target))
             case (Right(_), Some(_: ap.FractionalPermConstructor)) => None // perm(x,y): no nil args expected
-            case (Left(callee), Some(p: ap.FunctionCall)) => Some(typ(callee).asInstanceOf[Type.FunctionT].args(p.args.indexOf(n)))
-            case (Left(callee), Some(p: ap.PredicateCall)) => Some(typ(callee).asInstanceOf[Type.FunctionT].args(p.args.indexOf(n)))
+            case (Left(callee), Some(p: ap.FunctionCall)) => typeOfArgument(typ(callee).asInstanceOf[Type.FunctionT].args, p.args.indexWhere(_ eq n))
+            case (Left(callee), Some(p: ap.PredicateCall)) => typeOfArgument(typ(callee).asInstanceOf[Type.FunctionT].args, p.args.indexWhere(_ eq n))
             case c => Violation.violation(s"This case should be unreachable, but got $c")
           }
             // no not

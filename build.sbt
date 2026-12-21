@@ -100,6 +100,7 @@ lazy val gobra = (project in file("."))
     Test / assembly / assemblyMergeStrategy := {
       case LogbackConfigurationFilePattern() => MergeStrategy.discard
       case n if n.startsWith("LICENSE.txt") => MergeStrategy.discard
+      case x if x.endsWith("module-info.class") => MergeStrategy.discard
       case x =>
         val fallbackStrategy = (assembly / assemblyMergeStrategy).value
         fallbackStrategy(x)
@@ -113,6 +114,7 @@ lazy val gobra = (project in file("."))
 
     assembly / assemblyMergeStrategy := {
       case LogbackConfigurationFilePattern() => MergeStrategy.discard
+      case x if x.endsWith("module-info.class") => MergeStrategy.discard
       case x =>
         val fallbackStrategy = (assembly / assemblyMergeStrategy).value
         fallbackStrategy(x)

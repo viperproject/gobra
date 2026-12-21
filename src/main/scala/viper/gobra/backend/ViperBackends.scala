@@ -6,7 +6,7 @@
 
 package viper.gobra.backend
 
-import viper.gobra.frontend.{CliEnumConverter, Config, Hyper, MCE, PackageInfo}
+import viper.gobra.frontend.{CliEnumConverter, Config, MCE, PackageInfo}
 import viper.gobra.reporting.SIFEncodedViperMessage
 import viper.gobra.util.GobraExecutionContext
 import viper.server.ViperConfig
@@ -29,8 +29,7 @@ trait ViperBackend extends CliEnumConverter.EnumCase {
     if (config.assumeInjectivityOnInhale) {
       options ++= Vector("--assumeInjectivityOnInhale")
     }
-    if (config.hyperModeOrDefault == Hyper.EnabledExtended) {
-      // for `Hyper.Enabled`, we do not use the SIFPlugin but a Gobra-internal transformation
+    if (config.hyperMode) {
       options ++= Vector("--plugin", "viper.silver.plugin.sif.SIFPlugin")
       // since Gobra adds gotos to handle return statements, which might jump out of a loop, we cannot use the default
       // encoding of gotos in the SIFExtendedTransformer:

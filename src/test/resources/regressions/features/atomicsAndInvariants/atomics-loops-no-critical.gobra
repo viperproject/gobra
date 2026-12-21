@@ -15,7 +15,7 @@ ensures res >= 10
 func plainLoop() (res int) {
 	res = 0
 	invariant 0 <= i && i <= 10
-	invariant res >= i
+	invariant res == i
 	for i := 0; i < 10; i++ {
 		res += 1
 	}

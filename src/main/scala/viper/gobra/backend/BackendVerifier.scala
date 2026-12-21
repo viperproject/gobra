@@ -55,7 +55,7 @@ object BackendVerifier {
       val reporter = BacktranslatingReporter(config.reporter, task.backtrack, config)
 
       if (!config.shouldChop) {
-        verifier.verify(config.taskName, reporter, task.program)(executor)
+        verifier.verify(config.taskName, reporter, ViperBackend.withPluginOptions(task.program, config, pkgInfo))(executor)
       } else {
 
         val programs = ChopperUtil.computeChoppedPrograms(task, pkgInfo)(config)
@@ -65,7 +65,7 @@ object BackendVerifier {
         // Starts verifying all chopped programs in parallel
         val partialVerificationResults = Future.traverse(programs.zipWithIndex) { case (program, idx) =>
           val programID = s"${config.taskName}_$idx"
-          verifier.verify(programID, reporter, program)(executor).toEither.andThen { _ =>
+          verifier.verify(programID, reporter, ViperBackend.withPluginOptions(program, config, pkgInfo))(executor).toEither.andThen { _ =>
             // this block ensures that progress messages are printed in order
             this.synchronized { counter += 1; config.reporter report ChoppedProgressMessage(counter, num, idx) }
           }

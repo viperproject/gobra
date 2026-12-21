@@ -35,6 +35,9 @@ object TypeBounds {
 
   object UnboundedInteger extends IntegerKind("integer")
 
+  /** Execution identifiers (Gobra's type `exec`): unbounded integers, 0 and 1 for the two executions. */
+  object ExecutionIdentifier extends IntegerKind("exec")
+
   sealed abstract class BoundedIntegerKind(override val name: String, val nbits: Int) extends IntegerKind(name) {
     val upper: BigInt
     val lower: BigInt

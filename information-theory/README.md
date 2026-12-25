@@ -49,7 +49,7 @@ With [elan](https://github.com/leanprover/elan) installed, run in this directory
 
 ```bash
 lake exe cache get   # prebuilt Mathlib
-lake build
+lake build           # also runs the axiom check
 ```
 
 The Lean and Mathlib versions are pinned (`v4.37.1`) in `lean-toolchain` and `lakefile.toml`.

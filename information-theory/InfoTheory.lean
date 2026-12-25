@@ -1,10 +1,11 @@
-import InfoTheory.Basic
-import InfoTheory.RelEntropy
-import InfoTheory.Entropy
-import InfoTheory.RandomVariable
-import InfoTheory.SymbolCode
-import InfoTheory.AEP
-import InfoTheory.Capacity
-import InfoTheory.ChannelCoding
-import InfoTheory.MeasureBridge
-import InfoTheory.AxiomCheck
+module
+
+public import InfoTheory.Basic
+public import InfoTheory.RelEntropy
+public import InfoTheory.Entropy
+public import InfoTheory.RandomVariable
+public import InfoTheory.SymbolCode
+public import InfoTheory.AEP
+public import InfoTheory.Capacity
+public import InfoTheory.ChannelCoding
+public import InfoTheory.MeasureBridge

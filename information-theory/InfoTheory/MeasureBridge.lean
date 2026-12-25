@@ -1,5 +1,7 @@
-import InfoTheory.RandomVariable
-import Mathlib.InformationTheory.KullbackLeibler.Basic
+module
+
+public import InfoTheory.RandomVariable
+public import Mathlib.InformationTheory.KullbackLeibler.Basic
 
 /-!
 # Connection with Mathlib's measure theory
@@ -7,6 +9,8 @@ import Mathlib.InformationTheory.KullbackLeibler.Basic
 On a finite alphabet, our real-valued `relEntropy` agrees with Mathlib's `InformationTheory.klDiv`,
 and the law of a random variable on an arbitrary probability space is a distribution in our sense.
 -/
+
+@[expose] public section
 
 open Finset Real MeasureTheory InformationTheory
 
@@ -19,15 +23,16 @@ noncomputable def pmfOf (μ : Measure α) : α → ℝ := fun a => μ.real {a}
 
 lemma isPMF_pmfOf (μ : Measure α) [IsProbabilityMeasure μ] : IsPMF (pmfOf μ) := by
   refine ⟨fun a => measureReal_nonneg, ?_⟩
-  have h := sum_measureReal_singleton (μ := μ) (univ : Finset α)
-  simpa [pmfOf] using h
+  simp [pmfOf]
 
 /-- The law of a finitely-valued random variable on any probability space is a distribution. -/
 lemma isPMF_pmfOf_map {Ω : Type*} [MeasurableSpace Ω] (μ : Measure Ω) [IsProbabilityMeasure μ]
     {X : Ω → α} (hX : Measurable X) : IsPMF (pmfOf (μ.map X)) := by
-  have := Measure.isProbabilityMeasure_map (μ := μ) hX.aemeasurable
+  have : IsProbabilityMeasure (μ.map X) :=
+    ⟨by rw [Measure.map_apply hX .univ, Set.preimage_univ, measure_univ]⟩
   exact isPMF_pmfOf _
 
+omit [Fintype α] [MeasurableSingletonClass α] in
 lemma absCont_pmfOf {μ ν : Measure α} [IsFiniteMeasure μ] [IsFiniteMeasure ν] (h : μ ≪ ν) :
     AbsCont (pmfOf μ) (pmfOf ν) := by
   intro a ha
@@ -52,7 +57,7 @@ theorem toReal_klDiv_eq_relEntropy {μ ν : Measure α} [IsProbabilityMeasure μ
     simp [pmfOf, this]
   · have h1 := congrArg ENNReal.toReal (rnDeriv_apply_mul h a)
     rw [ENNReal.toReal_mul] at h1
-    rw [llr, ← (eq_div_iff ha).2 h1]
-    rfl
+    have h2 : (μ.rnDeriv ν a).toReal = pmfOf μ a / pmfOf ν a := (eq_div_iff ha).2 h1
+    rw [llr, h2, pmfOf]
 
 end InfoTheory

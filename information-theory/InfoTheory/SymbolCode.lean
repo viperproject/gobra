@@ -1,6 +1,8 @@
-import InfoTheory.Entropy
-import Mathlib.InformationTheory.Coding.KraftMcMillan
-import Mathlib.InformationTheory.Coding.PrefixFree
+module
+
+public import InfoTheory.Entropy
+public import Mathlib.InformationTheory.Coding.KraftMcMillan
+public import Mathlib.InformationTheory.Coding.PrefixFree
 
 /-!
 # Variable-length source coding
@@ -12,6 +14,8 @@ Shannon's source coding theorem for symbol codes `c : α → List κ`:
 * some prefix-free code has expected length less than `H(p) / log |κ| + 1`
   (via the converse of Kraft's inequality, proved here).
 -/
+
+@[expose] public section
 
 open Finset Real InformationTheory
 

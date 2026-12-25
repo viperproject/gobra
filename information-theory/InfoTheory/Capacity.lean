@@ -1,4 +1,6 @@
-import InfoTheory.RandomVariable
+module
+
+public import InfoTheory.RandomVariable
 
 /-!
 # Channel capacity
@@ -7,6 +9,8 @@ The capacity of a discrete memoryless channel `W : α → β → ℝ` is the sup
 distributions of the mutual information between input and output. The capacities of the binary
 symmetric and binary erasure channels are computed as examples.
 -/
+
+@[expose] public section
 
 open Finset Real
 

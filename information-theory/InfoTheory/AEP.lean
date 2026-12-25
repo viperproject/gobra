@@ -1,4 +1,6 @@
-import InfoTheory.Entropy
+module
+
+public import InfoTheory.Entropy
 
 /-!
 # Asymptotic equipartition and fixed-length source coding
@@ -8,6 +10,8 @@ The typical set `typicalSet p n δ` consists of the sequences whose probability 
 elements. Consequently `H(p)` is the exact threshold rate for fixed-length source coding, with a
 strong converse.
 -/
+
+@[expose] public section
 
 open Finset Real
 

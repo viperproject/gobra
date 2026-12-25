@@ -1,4 +1,6 @@
-import InfoTheory.Basic
+module
+
+public import InfoTheory.Basic
 
 /-!
 # Relative entropy (Kullback–Leibler divergence) on finite alphabets
@@ -9,6 +11,8 @@ Since `relEntropy` is real-valued, the usual convention `D(p‖q) = ∞` when `p
 continuous with respect to `q` is replaced by an explicit hypothesis `AbsCont p q`. The connection
 with Mathlib's extended-valued `InformationTheory.klDiv` is in `InfoTheory.MeasureBridge`.
 -/
+
+@[expose] public section
 
 open Finset Real
 

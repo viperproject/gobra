@@ -1,6 +1,8 @@
-import InfoTheory.Entropy
-import Mathlib.Algebra.BigOperators.Field
-import Mathlib.Analysis.SpecialFunctions.BinaryEntropy
+module
+
+public import InfoTheory.Entropy
+public import Mathlib.Algebra.BigOperators.Field
+public import Mathlib.Analysis.SpecialFunctions.BinaryEntropy
 
 /-!
 # Joint, conditional and mutual information of random variables
@@ -10,6 +12,8 @@ Random variables are functions `X : Ω → α` on a finite sample space `Ω` car
 (conditional) mutual information with its equality cases, the data processing inequality and
 Fano's inequality.
 -/
+
+@[expose] public section
 
 open Finset Real
 
@@ -430,7 +434,7 @@ theorem fano (hp : IsPMF p) (X : Ω → α) (Y : Ω → β) (g : β → α) {e :
     · obtain ⟨ω, hω, -⟩ := exists_ne_zero_of_sum_ne_zero (he ▸ h0)
       rw [log_div h0 (hn' _ _ (mem_filter.1 hω).2)]
       ring
-  rw [condH_eq hp, binEntropy, log_inv, log_inv]
+  rw [condH_eq hp, binEntropy_eq_negMulLog_add_negMulLog_one_sub, negMulLog, negMulLog]
   rw [hD, hlog, hsplit] at hgibbs
   linarith
 

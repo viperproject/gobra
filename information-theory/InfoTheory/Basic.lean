@@ -1,8 +1,10 @@
-import Mathlib.Analysis.SpecialFunctions.Log.NegMulLog
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.GCongr
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
+module
+
+public import Mathlib.Analysis.SpecialFunctions.Log.NegMulLog
+public import Mathlib.Tactic.FieldSimp
+public import Mathlib.Tactic.GCongr
+public import Mathlib.Tactic.Linarith
+public import Mathlib.Tactic.Positivity
 
 /-!
 # Finite probability distributions
@@ -10,6 +12,8 @@ import Mathlib.Tactic.Positivity
 A probability distribution on a finite alphabet `α` is a nonnegative function `p : α → ℝ` with
 sum one. This file sets up product distributions and the weak law of large numbers (Chebyshev form) for i.i.d. sequences.
 -/
+
+@[expose] public section
 
 open Finset
 

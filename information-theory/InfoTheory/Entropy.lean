@@ -1,8 +1,12 @@
-import InfoTheory.RelEntropy
+module
+
+public import InfoTheory.RelEntropy
 
 /-!
 # Shannon entropy of a finite distribution
 -/
+
+@[expose] public section
 
 open Finset Real
 

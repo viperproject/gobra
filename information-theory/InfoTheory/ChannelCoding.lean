@@ -1,4 +1,6 @@
-import InfoTheory.Capacity
+module
+
+public import InfoTheory.Capacity
 
 /-!
 # Shannon's noisy-channel coding theorem
@@ -11,6 +13,8 @@ probability) if and only if `R ≤ capacity W`.
 * The converse compares the code with a guess that is independent of the message, via the log-sum
   inequality, and single-letterises the resulting divergence.
 -/
+
+@[expose] public section
 
 open Finset Real
 
@@ -211,7 +215,7 @@ theorem one_shot_converse {V : A → B → ℝ} (hV : IsChannel V) {q : B → �
     rw [← h3, mul_add, ← e1, ← e2]
     exact add_le_add h1 h2
   have h5 : binEntropy σ ≤ log 2 := binEntropy_le_log_two
-  rw [binEntropy, log_inv, log_inv] at h5
+  rw [binEntropy_eq_negMulLog_add_negMulLog_one_sub, negMulLog, negMulLog] at h5
   have h6 : (1 - ε) * log M ≤ σ * log M :=
     mul_le_mul_of_nonneg_right hσ (log_nonneg (by exact_mod_cast hM))
   linarith

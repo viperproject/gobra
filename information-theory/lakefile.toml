@@ -12,3 +12,4 @@ rev = "v4.37.1"
 
 [[lean_lib]]
 name = "InfoTheory"
+roots = ["InfoTheory", "InfoTheory.AxiomCheck"]

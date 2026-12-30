@@ -1,0 +1,24 @@
+// Any copyright is dedicated to the Public Domain.
+// http://creativecommons.org/publicdomain/zero/1.0/
+
+package pkg
+
+// Encoding array comparisons introduces auxiliary variables, which must be evaluated in the old state.
+
+requires acc(pp) && acc(*pp) && acc(q)
+requires **pp == [2]int{1, 1} && *q == [2]int{2, 2}
+ensures acc(pp) && acc(*pp)
+ensures old(**pp == [2]int{1, 1})
+func oldPost(pp **[2]int, q *[2]int) {
+  *pp = q
+}
+
+requires acc(pp) && acc(*pp) && acc(q)
+requires **pp == [2]int{1, 1} && *q == [2]int{2, 2}
+func labeledOld(pp **[2]int, q *[2]int) {
+  L:
+  *pp = q
+  assert old[L](**pp == [2]int{1, 1})
+  //:: ExpectedOutput(assert_error:assertion_error)
+  assert old[L](**pp == [2]int{2, 2})
+}

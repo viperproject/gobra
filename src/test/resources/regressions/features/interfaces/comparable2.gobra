@@ -1,0 +1,41 @@
+// Any copyright is dedicated to the Public Domain.
+// http://creativecommons.org/publicdomain/zero/1.0/
+
+package pkg
+
+// Comparability of nested types with dynamic comparability.
+
+type P struct {
+  a, b interface{}
+}
+
+func convert(x [2][3]interface{}, y [2]P) {
+  var i interface{} = x
+  var j interface{} = y
+}
+
+requires acc(m)
+requires forall i, j int :: { k[i][j] } 0 <= i && i < 2 && 0 <= j && j < 2 ==> isComparable(k[i][j])
+func nestedArrayKey(m map[[2][2]interface{}]int, k [2][2]interface{}) {
+  x := m[k]
+}
+
+requires acc(m)
+func nestedArrayKeyFail(m map[[2][2]interface{}]int, k [2][2]interface{}) {
+  //:: ExpectedOutput(assert_error:key_not_comparable)
+  x := m[k]
+}
+
+requires acc(m)
+requires isComparable(k[0].a) && isComparable(k[0].b)
+requires isComparable(k[1].a) && isComparable(k[1].b)
+func structArrayKey(m map[[2]P]int, k [2]P) {
+  x := m[k]
+}
+
+requires acc(m)
+requires isComparable(k[0].a) && isComparable(k[0].b) && isComparable(k[1].a)
+func structArrayKeyFail(m map[[2]P]int, k [2]P) {
+  //:: ExpectedOutput(assert_error:key_not_comparable)
+  x := m[k]
+}

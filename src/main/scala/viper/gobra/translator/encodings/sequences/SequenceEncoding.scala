@@ -14,6 +14,7 @@ import viper.gobra.translator.Names
 import viper.gobra.translator.encodings.combinators.LeafTypeEncoding
 import viper.gobra.translator.context.Context
 import viper.gobra.translator.util.FunctionGenerator
+import viper.gobra.translator.util.{ViperUtil => VU}
 import viper.gobra.translator.util.ViperUtil.synthesized
 import viper.gobra.translator.util.ViperWriter.CodeWriter
 import viper.gobra.util.Violation
@@ -176,26 +177,31 @@ class SequenceEncoding extends LeafTypeEncoding {
 /**
   * Encodes whether a value is comparable or not.
   *
-  * isComp[ e: seq[T] ] -> forall s :: { s in [e], isComp[s] } s in [e] ==> isComp[s]
+  * isComp[ e: seq[T] ] -> let x = [e] in forall s :: { s in x, isComp[s] } s in x ==> isComp[s]
+  *
+  * If isComp[s] is not a valid trigger (e.g. if T is a struct), then it is omitted from the trigger.
   */
   override def isComparable(ctx: Context): in.Expr ==> Either[Boolean, CodeWriter[vpr.Exp]] = {
     case exp :: ctx.Seq(t) =>
       super.isComparable(ctx)(exp).map { _ =>
         val (pos, info, errT) = exp.vprMeta
         // if this is executed, then type parameter must have dynamic comparability
-        val s = in.BoundVar("s", t)(exp.info)
+        // the name has to be fresh because the quantifiers are nested if the element type contains sequences or sets
+        val s = in.BoundVar(ctx.freshNames.next(), t)(exp.info)
         val vSDecl = ctx.variable(s); val vS = vSDecl.localVar
-        for {
-          vExp <- pure(ctx.expression(exp))(ctx)
+        pure(for {
+          vExp <- ctx.expression(exp)
+          x <- bind(vExp)(ctx)
           rhs <- pure(ctx.isComparable(s)
             .getOrElse(Violation.violation("An incomparable sequence entails an incomparable element type.")))(ctx)
-          contains = vpr.SeqContains(vS, vExp)(pos, info, errT)
+          contains = vpr.SeqContains(vS, x)(pos, info, errT)
+          trigger = if (VU.isValidFunctionTrigger(rhs)) Seq(rhs, contains) else Seq(contains)
           res = vpr.Forall(
-          variables = Seq(vSDecl),
-          triggers = Seq(vpr.Trigger(Seq(rhs, contains))(pos, info, errT)),
-          exp = vpr.Implies(contains, rhs)(pos, info, errT)
+            variables = Seq(vSDecl),
+            triggers = Seq(vpr.Trigger(trigger)(pos, info, errT)),
+            exp = vpr.Implies(contains, rhs)(pos, info, errT)
           )(pos, info, errT)
-        } yield res
+        } yield res: vpr.Exp)(ctx)
       }
   }
 

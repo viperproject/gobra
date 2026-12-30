@@ -440,7 +440,8 @@ class AdtEncoding extends LeafTypeEncoding {
         case c +: cs =>
           for {
             check <- translateMatchPatternCheck(e.exp, c.mExp)(ctx)
-            body <- ctx.expression(c.exp)
+            // `pure` keeps auxiliary code that may mention variables bound by the pattern inside of the case body.
+            body <- pure(ctx.expression(c.exp))(ctx)
             decl <- declareIn(e.exp, c.mExp, body)(ctx)
             el <- translateCases(cs, dflt)
           } yield vpr.CondExp(check, decl, el)(ePos, eInfo, eErrT)
@@ -483,7 +484,8 @@ class AdtEncoding extends LeafTypeEncoding {
         case c +: cs =>
           for {
             check <- translateMatchPatternCheck(e.exp, c.mExp)(ctx)
-            body <- ctx.assertion(c.ass)
+            // `pure` keeps auxiliary code that may mention variables bound by the pattern inside of the case body.
+            body <- pure(ctx.assertion(c.ass))(ctx)
             decl <- declareIn(e.exp, c.mExp, body)(ctx)
             el <- translateCases(cs, dflt)
           } yield vpr.CondExp(check, decl, el)(ePos, eInfo, eErrT)

@@ -320,9 +320,10 @@ class TypeComponentImpl extends TypeComponent {
       genFuncs :::= List(func, tagValueFunc)
       genAxioms ::= tagAxiom
       genAxioms ::= comparableAxiom
-      genBehavioralSubtypeAxioms(ctx)
-
+      // has to happen before generating the behavioral subtype axioms, because they refer to the empty interface type.
+      // Otherwise, `func` is generated twice if it is the empty interface type itself.
       genTypesMap += (name -> func)
+      genBehavioralSubtypeAxioms(ctx)
 
       func
     }

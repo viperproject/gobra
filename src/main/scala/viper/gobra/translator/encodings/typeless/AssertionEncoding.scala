@@ -26,26 +26,29 @@ class AssertionEncoding(config: Config) extends Encoding {
   import cl._
 
   override def expression(ctx: Context): in.Expr ==> CodeWriter[vpr.Exp] = {
-    case n@ in.Old(op) => for { o <- ctx.expression(op)} yield withSrc(vpr.Old(o), n)
-    case n@ in.LabeledOld(l, op) => for {o <- ctx.expression(op)} yield withSrc(vpr.LabelledOld(o, l.name), n)
+    // `pure` keeps auxiliary code of the operand inside of the old expression. Otherwise, it is evaluated in the current state.
+    case n@ in.Old(op) => for { o <- pure(ctx.expression(op))(ctx)} yield withSrc(vpr.Old(o), n)
+    case n@ in.LabeledOld(l, op) => for {o <- pure(ctx.expression(op))(ctx)} yield withSrc(vpr.LabelledOld(o, l.name), n)
 
     case n@ in.Negation(op) => for{o <- ctx.expression(op)} yield withSrc(vpr.Not(o), n)
 
-    case n@ in.And(l, r) => for {vl <- ctx.expression(l); vr <- ctx.expression(r)} yield withSrc(vpr.And(vl, vr), n)
-    case n@ in.Or(l, r) => for {vl <- ctx.expression(l); vr <- ctx.expression(r)} yield withSrc(vpr.Or(vl, vr), n)
+    // For operators with short-circuiting semantics, `pure` keeps auxiliary code of an operand inside of that operand.
+    // Otherwise, the auxiliary code is evaluated without the guarding condition, under which it might not be well-defined.
+    case n@ in.And(l, r) => for {vl <- ctx.expression(l); vr <- pure(ctx.expression(r))(ctx)} yield withSrc(vpr.And(vl, vr), n)
+    case n@ in.Or(l, r) => for {vl <- ctx.expression(l); vr <- pure(ctx.expression(r))(ctx)} yield withSrc(vpr.Or(vl, vr), n)
 
     case n@ in.Conditional(cond, thn, els, _) =>
       for {
         vcond <- ctx.expression(cond)
-        vthn <- ctx.expression(thn)
-        vels <- ctx.expression(els)
+        vthn <- pure(ctx.expression(thn))(ctx)
+        vels <- pure(ctx.expression(els))(ctx)
       } yield withSrc(vpr.CondExp(vcond, vthn, vels), n)
 
     case n@ in.PureForall(vars, triggers, body) =>
       val (pos, info, errT) = n.vprMeta
       for {
         (newVars, newTriggers, newBody) <- quantifier(vars, triggers, body)(ctx)
-        newForall = vpr.Forall(newVars, newTriggers, newBody)(pos, info, errT).autoTrigger
+        newForall = vu.autoTrigger(vpr.Forall(newVars, newTriggers, newBody)(pos, info, errT))
       } yield newForall.check match {
         case Seq() => newForall
         case errors => Violation.violation(s"invalid trigger pattern (${errors.head.readableMessage})")
@@ -55,7 +58,7 @@ class AssertionEncoding(config: Config) extends Encoding {
       val (pos, info, errT) = n.vprMeta
       for {
         (newVars, newTriggers, newBody) <- quantifier(vars, triggers, body)(ctx)
-        newExists =  vpr.Exists(newVars, newTriggers, newBody)(pos, info, errT).autoTrigger
+        newExists = vu.autoTrigger(vpr.Exists(newVars, newTriggers, newBody)(pos, info, errT))
       } yield newExists.check match {
         case Seq() => newExists
         case errors => Violation.violation(s"invalid trigger pattern (${errors.head.readableMessage})")
@@ -63,7 +66,8 @@ class AssertionEncoding(config: Config) extends Encoding {
 
     case let: in.PureLet =>
       for {
-        exp <- ctx.expression(let.in)
+        // `pure` keeps auxiliary code that may mention the bound variable inside of the let body.
+        exp <- pure(ctx.expression(let.in))(ctx)
         l = ctx.variable(let.left)
         r <- ctx.expression(let.right)
       } yield withSrc(vpr.Let(l, r, exp), let)
@@ -96,16 +100,17 @@ class AssertionEncoding(config: Config) extends Encoding {
   }
 
   override def assertion(ctx: Context): in.Assertion ==> CodeWriter[vpr.Exp] = {
-    case n@ in.SepAnd(l, r) => for {vl <- ctx.assertion(l); vr <- ctx.assertion(r)} yield withSrc(vpr.And(vl, vr), n)
+    case n@ in.SepAnd(l, r) => for {vl <- operand(l)(ctx); vr <- operand(r)(ctx)} yield withSrc(vpr.And(vl, vr), n)
     case in.ExprAssertion(e) => ctx.expression(e)
     case n@ in.Let(left, right, op) =>
       for {
-        exp <- ctx.assertion(op)
+        // `pure` keeps auxiliary code that may mention the bound variable inside of the let body.
+        exp <- pure(ctx.assertion(op))(ctx)
         r <- ctx.expression(right)
         l = ctx.variable(left)
       } yield withSrc(vpr.Let(l, r, exp), n)
     case n@ in.MagicWand(l, r) => for {vl <- ctx.assertion(l); vr <- ctx.assertion(r)} yield withSrc(vpr.MagicWand(vl, vr), n)
-    case n@ in.Implication(l, r) => for {vl <- ctx.expression(l); vr <- ctx.assertion(r)} yield withSrc(vpr.Implies(vl, vr), n)
+    case n@ in.Implication(l, r) => for {vl <- ctx.expression(l); vr <- operand(r)(ctx)} yield withSrc(vpr.Implies(vl, vr), n)
 
     case n@ in.SepForall(vars, triggers, body) =>
       val newVars = vars map ctx.variable
@@ -120,13 +125,23 @@ class AssertionEncoding(config: Config) extends Encoding {
       } yield reducedForall
   }
 
+  /**
+    * Encodes an operand of a separating conjunction or implication. Auxiliary code of pure operands is kept inside of the
+    * operand, such that it is evaluated only after the preceding operand has been assumed. Auxiliary code of impure
+    * operands is not, because silver does not support quantified permissions with nested let expressions in all cases.
+    */
+  private def operand(ass: in.Assertion)(ctx: Context): CodeWriter[vpr.Exp] = {
+    val w = ctx.assertion(ass)
+    if (w.res.isPure) pure(w)(ctx) else w
+  }
+
   /** Adds triggers to the quantifiers produced by desugaring the quantified permission syntax.
     * Desugaring a quantified inhale-exhale assertion desugars the inhaling and the exhaling view
     * separately and wraps the resulting quantifiers in inhale-exhale assertions, which is why we
     * have to look through these wrappers.
     */
   private def autoTriggerDesugared(desugared: vpr.Exp): vpr.Exp = desugared match {
-    case forall: vpr.Forall => forall.autoTrigger
+    case forall: vpr.Forall => vu.autoTrigger(forall)
     case n: vpr.InhaleExhaleExp =>
       vpr.InhaleExhaleExp(autoTriggerDesugared(n.in), autoTriggerDesugared(n.ex))(n.pos, n.info, n.errT)
     case other => other
@@ -154,8 +169,8 @@ class AssertionEncoding(config: Config) extends Encoding {
       val condAss = in.ExprAssertion(cond)(n.info)
       val vprBoundVar = ctx.variable(boundVar)
       seqnUnits(Vector(for {
-        vprBody <- ctx.expression(renamedCond)
-        existsExpr = vpr.Exists(Seq(vprBoundVar), Seq.empty, vprBody)(condPos, condInfo, condErrT).autoTrigger
+        vprBody <- pure(ctx.expression(renamedCond))(ctx)
+        existsExpr = vu.autoTrigger(vpr.Exists(Seq(vprBoundVar), Seq.empty, vprBody)(condPos, condInfo, condErrT))
         condEnc <- ctx.assertion(condAss)
         _ <- assert(existsExpr,
           (info, _) => AssignSuchThatError(info) dueTo AssignSuchThatNoWitnessError(info)
@@ -240,7 +255,8 @@ class AssertionEncoding(config: Config) extends Encoding {
 
     for {
       newTriggers <- sequence(triggers map (trigger(_)(ctx)))
-      newBody <- ctx.expression(body)
+      // `pure` keeps auxiliary code that may mention the quantified variables inside of the quantifier body.
+      newBody <- pure(ctx.expression(body))(ctx)
     } yield (newVars, newTriggers, newBody)
   }
 }

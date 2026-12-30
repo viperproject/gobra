@@ -198,7 +198,7 @@ class InterfaceEncoding extends LeafTypeEncoding {
         } else {
           for {
             dynValue <- goE(exp)
-          } yield toInterfaceFunc(Vector(dynValue), exp.typ)(pos, info, errT)(ctx)
+          } yield toInterfaceFunc(Vector(dynValue), exp.typ.withAddressability(Addressability.Exclusive))(pos, info, errT)(ctx)
         }
 
       case n@ in.IsBehaviouralSubtype(subtype, supertype) =>
@@ -435,7 +435,7 @@ class InterfaceEncoding extends LeafTypeEncoding {
 
   /**
     * Generates:
-    * function toInterface(x: [T°]): [interface{}]
+    * function toInterface_T(x: [T°]): [interface{}]
     *   ensures result == tuple2(x, TYPE(T))
     *   ensures isComp[x: T°] ==> comparableInterface(result)
     *
@@ -450,7 +450,7 @@ class InterfaceEncoding extends LeafTypeEncoding {
       val vRes = vpr.Result(emptyItfT)()
 
       vpr.Function(
-        name = Names.toInterfaceFunc,
+        name = s"${Names.toInterfaceFunc}_${Names.serializeType(t)}",
         formalArgs = Seq(vX),
         typ = emptyItfT,
         pres = Seq.empty,

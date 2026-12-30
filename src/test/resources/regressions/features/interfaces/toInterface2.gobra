@@ -1,0 +1,12 @@
+// Any copyright is dedicated to the Public Domain.
+// http://creativecommons.org/publicdomain/zero/1.0/
+
+package pkg
+
+// The only type needed by this program is one that contains the empty interface.
+
+func callee(i interface{})
+
+func caller(x []interface{}) {
+  callee(x)
+}

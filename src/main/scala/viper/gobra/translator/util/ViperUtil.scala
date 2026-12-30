@@ -8,6 +8,8 @@ package viper.gobra.translator.util
 
 import viper.gobra.util.Violation
 import viper.silver.ast._
+import viper.silver.ast.utility.Expressions
+import viper.silver.ast.utility.rewriter.Traverse
 
 object ViperUtil {
 
@@ -43,6 +45,41 @@ object ViperUtil {
       case None => FalseLit()(pos, info, errT)
     }
   }
+
+  /** Returns whether `e` is a function application that is allowed as a trigger. */
+  def isValidFunctionTrigger(e: Exp): Boolean = e match {
+    case _: FuncApp | _: DomainFuncApp => !e.exists(Expressions.isForbiddenInTrigger)
+    case _ => false
+  }
+
+  /**
+    * Adds automatically generated triggers to `q` if it has none.
+    *
+    * Silver's trigger generation is imprecise for let expressions: a trigger found in the body of `let x == e in b`
+    * is considered to mention all quantified variables occurring in `e`, even if the trigger does not mention `x`.
+    * As a consequence, it may generate ill-formed triggers that do not mention all quantified variables.
+    * To avoid this, the triggers are generated for a version of the quantifier where all let expressions are expanded.
+    */
+  def autoTrigger(q: Forall): Forall =
+    if (q.triggers.nonEmpty || !hasLet(q.exp)) q.autoTrigger
+    else {
+      val res = q.copy(exp = expandLets(q.exp))(q.pos, q.info, q.errT).autoTrigger
+      res.copy(exp = q.exp)(res.pos, res.info, res.errT)
+    }
+
+  /** Same as [[autoTrigger]], but for existential quantifiers. */
+  def autoTrigger(q: Exists): Exists =
+    if (q.triggers.nonEmpty || !hasLet(q.exp)) q.autoTrigger
+    else {
+      val res = q.copy(exp = expandLets(q.exp))(q.pos, q.info, q.errT).autoTrigger
+      res.copy(exp = q.exp)(res.pos, res.info, res.errT)
+    }
+
+  private def hasLet(e: Exp): Boolean = e.exists(_.isInstanceOf[Let])
+
+  private def expandLets(e: Exp): Exp = e.transform({
+    case Let(v, rhs, body) => body.replace(v.localVar, rhs)
+  }, Traverse.BottomUp)
 
   def seqn(ss: Vector[Stmt])(pos: Position, info: Info, errT: ErrorTrafo): Seqn = Seqn(ss, Vector.empty)(pos, info, errT)
 

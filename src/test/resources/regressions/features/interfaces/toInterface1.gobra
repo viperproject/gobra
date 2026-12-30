@@ -1,0 +1,42 @@
+// Any copyright is dedicated to the Public Domain.
+// http://creativecommons.org/publicdomain/zero/1.0/
+
+package pkg
+
+// Converting values of several types whose comparability depends on their dynamic value.
+
+func structs() {
+  var x struct{ a interface{} }
+  var y struct{ b interface{} }
+  var i interface{} = x
+  var j interface{} = y
+  assert typeOf(i) != typeOf(j)
+  //:: ExpectedOutput(assert_error:assertion_error)
+  assert typeOf(i) == typeOf(j)
+}
+
+func arrays(x [2]interface{}, y [3]interface{}) {
+  var i interface{} = x
+  var j interface{} = y
+  assert typeOf(i) != typeOf(j)
+}
+
+ghost type L adt {
+  Nil{}
+  Cons{ head interface{} }
+}
+
+ghost
+decreases
+func ghosts(x L, y seq[interface{}], z option[interface{}]) {
+  var i interface{} = x
+  var j interface{} = y
+  var k interface{} = z
+}
+
+func fromShared(x [2]interface{}) {
+  y@ := x
+  var i interface{} = x
+  var j interface{} = y
+  assert typeOf(i) == typeOf(j)
+}

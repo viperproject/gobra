@@ -75,6 +75,10 @@ object Names {
     case in.StructT(fields, _, addr) => s"Struct${serializeFields(fields)}${serializeAddressability(addr)}"
     case in.FunctionT(args, res, addr) => s"Func$$${args.map(serializeType).mkString("")}$$${res.map(serializeType).mkString("")}$$${serializeAddressability(addr)}"
     case in.InterfaceT(name, addr) => s"Interface$name${serializeAddressability(addr)}"
+    case in.DomainT(name, addr) => s"Domain$name${serializeAddressability(addr)}"
+    case in.AdtT(name, _, addr) => s"Adt$name${serializeAddressability(addr)}"
+    case in.Float32T(addr) => s"Float32${serializeAddressability(addr)}"
+    case in.Float64T(addr) => s"Float64${serializeAddressability(addr)}"
     case in.ChannelT(elemT, addr) => s"Channel${serializeType(elemT)}${serializeAddressability(addr)}"
     case t => Violation.violation(s"cannot stringify type $t")
   }

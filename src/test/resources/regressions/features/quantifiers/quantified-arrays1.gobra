@@ -1,0 +1,75 @@
+// Any copyright is dedicated to the Public Domain.
+// http://creativecommons.org/publicdomain/zero/1.0/
+
+package pkg
+
+// Encoding array comparisons introduces auxiliary variables, which must remain in the scope of bound variables
+// and guards.
+
+decreases
+pure func k(a [2]int) bool
+
+requires forall a, b [2]int :: { k(a), k(b) } a == b
+func forallArray(c, d [2]int) {
+  if k(c) && k(d) {
+    assert c == d
+  }
+}
+
+requires forall a, b [2]int :: k(a) && k(b) ==> a == b
+requires k(c) && k(d)
+func forallWithoutTriggers(c, d [2]int) {
+  assert c == d
+}
+
+requires k(c)
+ensures exists a [2]int :: { k(a) } a == c
+func existsArray(c [2]int) {}
+
+func existsArrayFail(c [2]int) {
+  //:: ExpectedOutput(assert_error:assertion_error)
+  assert exists a [2]int :: { k(a) } k(a) && a == c
+}
+
+requires let a := c in a == d
+func letArray(c, d [2]int) {
+  assert c == d
+}
+
+func suchThat(c [2]int) {
+  var x [2]int :| x == c
+  assert x == c
+}
+
+requires forall i int :: { a[i] } 0 <= i && i < 3 ==> a[i] == b[i]
+func guardedImplication(a, b [3][2]int) {
+  assert a[1] == b[1]
+}
+
+ghost
+requires forall i int :: { s[i] } !(0 <= i && i < len(s)) || s[i] == c
+requires len(s) > 1
+decreases
+func guardedOr(s seq[[2]int], c [2]int) {
+  assert s[1] == c
+}
+
+ghost
+requires forall i int :: { s[i] } (0 <= i && i < len(s)) ? s[i] == c : true
+requires len(s) > 1
+decreases
+func guardedConditional(s seq[[2]int], c [2]int) {
+  assert s[1] == c
+}
+
+ghost
+requires len(s) > 1 && s[1] == c
+ensures exists i int :: { s[i] } 0 <= i && i < len(s) && s[i] == c
+decreases
+func guardedAnd(s seq[[2]int], c [2]int) {}
+
+requires forall i int :: { &p[i] } 0 <= i && i < len(p) ==> acc(&p[i]) && p[i] == c
+requires len(p) > 1
+func quantifiedPermissions(p [][2]int, c [2]int) {
+  assert p[1] == c
+}

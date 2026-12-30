@@ -1,0 +1,32 @@
+// Any copyright is dedicated to the Public Domain.
+// http://creativecommons.org/publicdomain/zero/1.0/
+
+package pkg
+
+// Encoding array comparisons introduces auxiliary variables, which must remain in the scope of pattern variables.
+
+ghost type L adt {
+  Nil{}
+  Cons{ h [2]int }
+}
+
+ghost
+decreases
+pure func isOneTwo(l L) bool {
+  return match l {
+    case Nil{}: false
+    case Cons{?x}: x == [2]int{1, 2}
+  }
+}
+
+ghost
+requires match l {
+  case Nil{}: true
+  case Cons{?x}: x == [2]int{1, 2}
+}
+requires l == Cons{a}
+decreases
+func test(l L, a [2]int) {
+  assert l.h[0] == 1
+  assert isOneTwo(l)
+}

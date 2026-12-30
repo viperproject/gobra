@@ -11,6 +11,7 @@ import viper.gobra.ast.{internal => in}
 import viper.gobra.theory.Addressability.{Exclusive, Shared}
 import viper.gobra.translator.encodings.combinators.LeafTypeEncoding
 import viper.gobra.translator.context.Context
+import viper.gobra.translator.util.{ViperUtil => VU}
 import viper.gobra.translator.util.ViperWriter.CodeWriter
 import viper.gobra.util.Violation
 import viper.silver.{ast => vpr}
@@ -138,21 +139,26 @@ class SetEncoding extends LeafTypeEncoding {
   /**
     * Encodes whether a value is comparable or not.
     *
-    * isComp[ e: set[T] ] -> forall s :: { s in [e], isComp[s] } s in [e] ==> isComp[s]
-    * isComp[ e: mset[T] ] -> forall s :: { s in [e], isComp[s] } (s in [e]) > 0 ==> isComp[s]
+    * isComp[ e: set[T] ] -> let x = [e] in forall s :: { s in x, isComp[s] } s in x ==> isComp[s]
+    * isComp[ e: mset[T] ] -> let x = [e] in forall s :: { s in x, isComp[s] } (s in x) > 0 ==> isComp[s]
+    *
+    * If isComp[s] is not a valid trigger (e.g. if T is a struct), then it is omitted from the trigger.
     */
   override def isComparable(ctx: Context): in.Expr ==> Either[Boolean, CodeWriter[vpr.Exp]] = {
     case exp :: ctx.AnySet(t) =>
       super.isComparable(ctx)(exp).map{ _ =>
         val (pos, info, errT) = exp.vprMeta
         // if this is executed, then type parameter must have dynamic comparability
-        val s = in.BoundVar("s", t)(exp.info)
+        // the name has to be fresh because the quantifiers are nested if the element type contains sequences or sets
+        val s = in.BoundVar(ctx.freshNames.next(), t)(exp.info)
         val vSDecl = ctx.variable(s); val vS = vSDecl.localVar
-        for {
-          vExp <- pure(ctx.expression(exp))(ctx)
+        pure(for {
+          vExp <- ctx.expression(exp)
+          x <- bind(vExp)(ctx)
           rhs <- pure(ctx.isComparable(s)
             .getOrElse(Violation.violation("An incomparable set or mset entails an incomparable element type.")))(ctx)
-          contains = vpr.AnySetContains(vS, vExp)(pos, info, errT)
+          contains = vpr.AnySetContains(vS, x)(pos, info, errT)
+          trigger = if (VU.isValidFunctionTrigger(rhs)) Seq(rhs, contains) else Seq(contains)
           lhs = exp.typ match {
             case ctx.Set(_) => contains
             case ctx.Multiset(_) => vpr.GtCmp(contains, vpr.IntLit(0)(pos, info, errT))(pos, info, errT)
@@ -160,10 +166,10 @@ class SetEncoding extends LeafTypeEncoding {
           }
           res = vpr.Forall(
             variables = Seq(vSDecl),
-            triggers = Seq(vpr.Trigger(Seq(rhs, contains))(pos, info, errT)),
+            triggers = Seq(vpr.Trigger(trigger)(pos, info, errT)),
             exp = vpr.Implies(lhs, rhs)(pos, info, errT)
           )(pos, info, errT)
-        } yield res: vpr.Exp
+        } yield res: vpr.Exp)(ctx)
       }
   }
 

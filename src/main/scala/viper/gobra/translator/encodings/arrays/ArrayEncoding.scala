@@ -299,25 +299,37 @@ class ArrayEncoding extends TypeEncoding with SharedArrayEmbedding {
   /**
     * Encodes whether a value is comparable or not.
     *
-    * isComp[ e: [n]T ] -> forall idx :: { isComp[ e[idx] ] } 0 <= idx < n ==> isComp[ e[idx] ]
+    * isComp[ e: [n]T ] -> let x = e in forall idx :: { isComp[ x[idx] ] } 0 <= idx < n ==> isComp[ x[idx] ]
+    *
+    * If isComp[ x[idx] ] is not a valid trigger (e.g. if T is itself an array or a struct), then x[idx] is used instead.
     */
   override def isComparable(ctx: Context): in.Expr ==> Either[Boolean, CodeWriter[vpr.Exp]] = {
     case exp :: ctx.Array(len, _) =>
       super.isComparable(ctx)(exp).map{ _ =>
         val (pos, info, errT) = exp.vprMeta
         // if this is executed, then type parameter must have dynamic comparability
-        val idx = in.BoundVar("idx", in.IntT(Exclusive))(exp.info)
+        // the names have to be fresh because the quantifiers are nested if the element type contains arrays
+        val x = in.LocalVar(ctx.freshNames.next(), exp.typ.withAddressability(Exclusive))(exp.info)
+        val vXDecl = ctx.variable(x)
+        val idx = in.BoundVar(ctx.freshNames.next(), in.IntT(Exclusive))(exp.info)
         val vIdxDecl = ctx.variable(idx)
-        val baseTyp = underlyingType(exp.typ)(ctx)
-        for {
-          rhs <- pure(ctx.isComparable(in.IndexedExp(exp, idx, baseTyp)(exp.info))
-            .getOrElse(Violation.violation("An incomparable array entails an incomparable element type.")))(ctx)
-          res = vpr.Forall(
-            variables = Seq(vIdxDecl),
-            triggers = Seq(vpr.Trigger(Seq(rhs))(pos, info, errT)),
-            exp = vpr.Implies(boundaryCondition(vIdxDecl.localVar, len)(exp), rhs)(pos, info, errT)
-          )(pos, info, errT)
-        } yield res: vpr.Exp
+        val elem = in.IndexedExp(x, idx, underlyingType(x.typ)(ctx))(exp.info)
+        pure(
+          for {
+            vExp <- ctx.expression(exp)
+            _ <- local(vXDecl)
+            _ <- bind(vXDecl.localVar, vExp)
+            vElem <- ctx.expression(elem)
+            rhs <- pure(ctx.isComparable(elem)
+              .getOrElse(Violation.violation("An incomparable array entails an incomparable element type.")))(ctx)
+            trigger = if (VU.isValidFunctionTrigger(rhs)) rhs else vElem
+            res = vpr.Forall(
+              variables = Seq(vIdxDecl),
+              triggers = Seq(vpr.Trigger(Seq(trigger))(pos, info, errT)),
+              exp = vpr.Implies(boundaryCondition(vIdxDecl.localVar, len)(exp), rhs)(pos, info, errT)
+            )(pos, info, errT)
+          } yield res: vpr.Exp
+        )(ctx)
       }
   }
 

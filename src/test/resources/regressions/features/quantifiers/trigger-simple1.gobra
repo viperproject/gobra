@@ -7,10 +7,6 @@ type Cell struct {
   val int
 }
 
-requires forall x int :: { x } 0 < x
-requires exists x int :: { x } 0 < x
-func example1 () { }
-
 requires forall c Cell :: { c.val } 0 < c.val
 requires exists c Cell :: { c.val } 0 < c.val
 func example2 () { }
@@ -33,7 +29,7 @@ requires forall c Cell :: { f(g(c)) } 0 < c.val
 requires exists c Cell :: { f(g(c)) } 0 < c.val
 func example5 () { }
 
-requires forall c *Cell :: { c } acc(&c.val)
+requires forall c *Cell :: { &c.val } acc(&c.val)
 func example6 () { }
 
 requires forall c *Cell :: { (*c).val } acc(&c.val)

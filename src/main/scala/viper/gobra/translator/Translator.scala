@@ -17,7 +17,8 @@ import viper.gobra.translator.transformers.{AssumeTransformer, TerminationDomain
 import viper.gobra.util.Violation
 import viper.silver.ast.{AbstractSourcePosition, SourcePosition}
 import viper.silver.ast.pretty.FastPrettyPrinter
-import viper.silver.verifier.AbstractError
+import viper.silver.ast.utility.Consistency
+import viper.silver.verifier.{AbstractError, ConsistencyError => SilverConsistencyError}
 import viper.silver.{ast => vpr}
 
 object Translator {
@@ -30,6 +31,19 @@ object Translator {
       }
       ConsistencyError(err.readableMessage, pos)
     }).toVector
+
+  /**
+    * Checks that all triggers in `program` are valid.
+    *
+    * Silver enforces this rule only when it translates a parsed program. Hence, `checkTransitively` does not report
+    * invalid triggers for programs that are directly constructed as an AST.
+    */
+  private[translator] def checkTriggers(program: vpr.Program): Seq[SilverConsistencyError] =
+    program.deepCollect { case trigger: vpr.Trigger => trigger }.flatMap { trigger =>
+      trigger.exps
+        .filterNot(Consistency.validTrigger(_, program))
+        .map(exp => SilverConsistencyError(s"$exp is not a valid trigger", trigger.pos))
+    }.distinct
 
   def translate(program: Program, pkgInfo: PackageInfo)(config: Config): Either[Vector[VerifierError], BackendVerifier.Task] = {
     val translationConfig = new DfltTranslatorConfig()(config)
@@ -49,7 +63,7 @@ object Translator {
     if (config.checkConsistency) {
       transformedTask
         .flatMap(task => {
-          val consistencyErrs = task.program.checkTransitively
+          val consistencyErrs = task.program.checkTransitively ++ checkTriggers(task.program)
           if (consistencyErrs.isEmpty) Right(())
           else Left(createConsistencyErrors(consistencyErrs))
         })

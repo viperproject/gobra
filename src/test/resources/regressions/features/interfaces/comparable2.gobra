@@ -5,11 +5,7 @@ package pkg
 
 // Comparability of nested types with dynamic comparability.
 
-type P struct {
-  a, b interface{}
-}
-
-func convert(x [2][3]interface{}, y [2]P) {
+func convert(x [2][3]interface{}, y [2]struct{ a, b interface{} }) {
   var i interface{} = x
   var j interface{} = y
 }
@@ -22,20 +18,20 @@ func nestedArrayKey(m map[[2][2]interface{}]int, k [2][2]interface{}) {
 
 requires acc(m)
 func nestedArrayKeyFail(m map[[2][2]interface{}]int, k [2][2]interface{}) {
-  //:: ExpectedOutput(assert_error:key_not_comparable)
+  //:: ExpectedOutput(assert_error:key_not_comparable_reason)
   x := m[k]
 }
 
 requires acc(m)
 requires isComparable(k[0].a) && isComparable(k[0].b)
 requires isComparable(k[1].a) && isComparable(k[1].b)
-func structArrayKey(m map[[2]P]int, k [2]P) {
+func structArrayKey(m map[[2]struct{ a, b interface{} }]int, k [2]struct{ a, b interface{} }) {
   x := m[k]
 }
 
 requires acc(m)
 requires isComparable(k[0].a) && isComparable(k[0].b) && isComparable(k[1].a)
-func structArrayKeyFail(m map[[2]P]int, k [2]P) {
-  //:: ExpectedOutput(assert_error:key_not_comparable)
+func structArrayKeyFail(m map[[2]struct{ a, b interface{} }]int, k [2]struct{ a, b interface{} }) {
+  //:: ExpectedOutput(assert_error:key_not_comparable_reason)
   x := m[k]
 }

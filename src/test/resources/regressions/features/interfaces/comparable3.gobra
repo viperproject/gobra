@@ -1,0 +1,60 @@
+// Any copyright is dedicated to the Public Domain.
+// http://creativecommons.org/publicdomain/zero/1.0/
+
+package pkg
+
+// Comparability of defined types is determined by their underlying type.
+
+type Dyn struct {
+  a, b interface{}
+}
+
+type Outer struct {
+  d Dyn
+}
+
+type Static struct {
+  x int
+  next *Static
+}
+
+requires acc(m)
+requires isComparable(k.a) && isComparable(k.b)
+func key(m map[Dyn]int, k Dyn) {
+  x := m[k]
+}
+
+requires acc(m)
+requires isComparable(k.a)
+func keyFail(m map[Dyn]int, k Dyn) {
+  //:: ExpectedOutput(assert_error:key_not_comparable_reason)
+  x := m[k]
+}
+
+requires acc(m)
+func nestedKeyFail(m map[[2]Outer]int, k [2]Outer) {
+  //:: ExpectedOutput(assert_error:key_not_comparable_reason)
+  x := m[k]
+}
+
+requires acc(m)
+func staticKey(m map[Static]int, k Static) {
+  x := m[k]
+}
+
+func convertStatic(s Static) {
+  var i interface{} = s
+  assert isComparable(i)
+}
+
+requires isComparable(d.a) && isComparable(d.b)
+func convertDynamic(d Dyn) {
+  var i interface{} = d
+  assert isComparable(i)
+}
+
+func convertDynamicFail(d Dyn) {
+  var i interface{} = d
+  //:: ExpectedOutput(assert_error:assertion_error)
+  assert isComparable(i)
+}

@@ -12,7 +12,7 @@ import viper.gobra.ast.{internal => in}
 import viper.gobra.translator.Names
 import viper.gobra.translator.context.Context
 import viper.gobra.translator.util.ViperUtil
-import viper.gobra.util.TypeBounds
+import viper.gobra.util.{RoseTree, TypeBounds}
 import viper.silver.{ast => vpr}
 
 /** Encoding of Gobra types into Viper expressions. */
@@ -254,7 +254,12 @@ class TypeComponentImpl extends TypeComponent {
     *     forall args :: {comparable(name(args))} comparable(name(args)) == false
     *   }
     *
-    *   // if comparability is Recursive
+    *   // if comparability is Recursive and the type is a defined type
+    *   axiom {
+    *     comparable(name()) == [whether the underlying type is always comparable]
+    *   }
+    *
+    *   // if comparability is Recursive and the type is not a defined type
     *   axiom {
     *     forall args :: {comparable(name(args))}
     *       comparable(name(args)) == comparable(args0) && .. [all arguments of type Type] .. && comparable(argsN)
@@ -299,6 +304,10 @@ class TypeComponentImpl extends TypeComponent {
 
       val comparableAxiom = {
         val rhs: vpr.Exp = Comparability.compareKind(typeHead)(ctx.lookup) match {
+          case Comparability.Kind.Recursive if typeHead.isInstanceOf[TypeHead.DefinedHD] =>
+            // type expressions of defined types do not have arguments. Hence, comparability is determined by the declaration.
+            val isComparable = Comparability.comparable(RoseTree(typeHead))(ctx.lookup).contains(true)
+            vpr.BoolLit(isComparable)()
           case Comparability.Kind.Comparable => vpr.TrueLit()();
           case Comparability.Kind.NonComparable | Comparability.Kind.Dynamic => vpr.FalseLit()();
           case Comparability.Kind.Recursive =>

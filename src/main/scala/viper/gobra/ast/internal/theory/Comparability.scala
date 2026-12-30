@@ -65,17 +65,29 @@ object Comparability {
 
   /** Returns whether the type is comparable. If none is returned, then comparability depends on the dynamic value. */
   def comparable(typeTree: RoseTree[TypeHead])(reg: DefinedT => Type): Option[Boolean] = {
-    compareKind(typeTree.head)(reg) match {
-      case Kind.Comparable => Some(true)
-      case Kind.NonComparable =>Some(false)
-      case Kind.Dynamic => None
 
-      case Kind.Recursive =>
-        val x = typeTree.children flatMap (comparable(_)(reg))
-        if (x.exists(!_)) Some(false)
-        else if (x.size == typeTree.children.size) Some(true)
-        else None
+    // `visited` contains the names of the defined types that are currently unfolded, to terminate for recursive types.
+    // A recursive occurrence does not restrict comparability any further.
+    def go(tree: RoseTree[TypeHead], visited: Set[String]): Option[Boolean] = tree.head match {
+      // the type tree of a defined type does not have children. Hence, we have to continue with the underlying type.
+      case TypeHead.DefinedHD(name) =>
+        if (visited.contains(name)) Some(true)
+        else go(TypeHead.typeTree(reg(DefinedT(name, Addressability.Exclusive))), visited + name)
+
+      case head => compareKind(head)(reg) match {
+        case Kind.Comparable => Some(true)
+        case Kind.NonComparable => Some(false)
+        case Kind.Dynamic => None
+
+        case Kind.Recursive =>
+          val x = tree.children flatMap (go(_, visited))
+          if (x.exists(!_)) Some(false)
+          else if (x.size == tree.children.size) Some(true)
+          else None
+      }
     }
+
+    go(typeTree, Set.empty)
   }
 
   /** Returns whether the type is comparable. If none is returned, then comparability depends on the dynamic value. */

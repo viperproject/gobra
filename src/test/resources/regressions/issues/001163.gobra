@@ -1,0 +1,18 @@
+// Any copyright is dedicated to the Public Domain.
+// http://creativecommons.org/publicdomain/zero/1.0/
+
+package issue001163
+
+// ##(--overflow)
+
+// Overflows inside an `outline` block are detected.
+
+ensures r > n
+func inc(n int) (r int) {
+	ensures r > n
+	outline (
+	//:: ExpectedOutput(integer_overflow_error)
+	r = n + 1
+	)
+	return r
+}

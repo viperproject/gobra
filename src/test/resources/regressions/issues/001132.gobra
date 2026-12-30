@@ -1,0 +1,23 @@
+// Any copyright is dedicated to the Public Domain.
+// http://creativecommons.org/publicdomain/zero/1.0/
+
+package issue001132
+
+// ##(--overflow)
+
+// `append` is supported with overflow checks.
+
+requires acc(dst)
+requires len(dst) < 9223372036854775807
+ensures acc(res)
+ensures len(res) == old(len(dst)) + 1
+func app(dst []byte) (res []byte) {
+	res = append(perm(1, 2), dst, 1)
+	return res
+}
+
+requires acc(dst)
+ensures acc(res)
+func app2(dst []byte) (res []byte) {
+	return append(perm(1, 2), dst, 1, 2)
+}

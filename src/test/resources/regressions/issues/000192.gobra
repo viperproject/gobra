@@ -1,0 +1,15 @@
+// Any copyright is dedicated to the Public Domain.
+// http://creativecommons.org/publicdomain/zero/1.0/
+
+package issue000192
+
+// The bounds of an integer type are known to the verifier, with and without --overflow.
+
+func type1(a uint) {
+	assert 0 <= a
+}
+
+func type2(b int8, c uint16) {
+	assert -128 <= b && b <= 127
+	assert 0 <= c && c <= 65535
+}

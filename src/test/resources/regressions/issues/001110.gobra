@@ -1,0 +1,20 @@
+// Any copyright is dedicated to the Public Domain.
+// http://creativecommons.org/publicdomain/zero/1.0/
+
+package issue001110
+
+// ##(--overflow)
+
+import "strconv"
+
+// The overflow checks of a branch of `?:` may assume the condition.
+
+ghost
+requires exp >= 0
+decreases exp
+pure func Exp(base uint64, exp int) (res uint64) {
+	return exp == 0 ? 1 : Exp(base, exp - 1)
+}
+
+// a package importing strconv can be verified with overflow checks
+func f() string { return strconv.Itoa(1) }

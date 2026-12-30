@@ -1,0 +1,18 @@
+// Any copyright is dedicated to the Public Domain.
+// http://creativecommons.org/publicdomain/zero/1.0/
+
+package issue001111
+
+// ##(--overflow)
+
+// Converting a value of a defined type to its underlying integer type cannot overflow.
+
+type T int64
+
+func (t T) F() int64 { return int64(t) }
+
+func G(t T) int64 { return int64(t) }
+
+func H(x int64) int64 { return int64(x) }
+
+func K(x int64) T { return T(x) }

@@ -1,0 +1,19 @@
+// Any copyright is dedicated to the Public Domain.
+// http://creativecommons.org/publicdomain/zero/1.0/
+
+package issue000816
+
+// ##(--overflow)
+
+// The overflow checks of the right operand of `&&` may assume the left operand.
+
+func issue(a [10]int, i int) bool {
+	return 0 <= i && i < len(a) && a[i] == 0
+}
+
+func withIf(a [10]int, i int) bool {
+	if 0 <= i && i < len(a) {
+		return a[i] == 0
+	}
+	return false
+}

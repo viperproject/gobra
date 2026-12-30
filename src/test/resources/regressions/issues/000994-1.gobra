@@ -1,0 +1,24 @@
+// Any copyright is dedicated to the Public Domain.
+// http://creativecommons.org/publicdomain/zero/1.0/
+
+package issue000994
+
+// ##(--hyperMode --enableExperimentalHyperFeatures)
+
+// If both executions are active, implications over `rel` behave as expected.
+requires active(0) && active(1)
+requires rel(t, 0) != rel(t, 1)
+func implications(t uint64) {
+	assume rel(t, 0) < rel(t, 1)
+
+	assert rel(t, 0) < rel(t, 1) ==> true
+	assert rel(t, 0) > rel(t, 1) ==> true
+	assert rel(t, 0) > rel(t, 1) ==> false
+	//:: ExpectedOutput(assert_error:assertion_error)
+	assert rel(t, 0) < rel(t, 1) ==> false
+}
+
+// `rel(e, i)` is defined only if execution `i` is active.
+//:: ExpectedOutput(contract_not_well_formed:assertion_error)
+requires rel(t, 0) != rel(t, 1)
+func requiresActivity(t uint64)

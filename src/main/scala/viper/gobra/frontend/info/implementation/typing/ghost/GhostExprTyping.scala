@@ -301,6 +301,9 @@ trait GhostExprTyping extends BaseTyping { this: TypeInfoImpl =>
       "the body of a pure function or method; consider declaring it as a hyperfunc"
     val nonHyperPureContractMsg = "relational expressions (low, lowContext, rel, calls to hyperfuncs) are not " +
       "yet supported in the contracts of pure functions and methods"
+    // the hyperfuncs plugin does not support relational expressions in Viper's refute statements (see issue #994)
+    val refuteMsg = "relational expressions (low, lowContext, rel, calls to hyperfuncs) are not supported in " +
+      "refute statements"
     def isNonHyperPure(spec: PFunctionSpec): Boolean = spec.isPure && !spec.isHyper
 
     @scala.annotation.tailrec
@@ -323,6 +326,7 @@ trait GhostExprTyping extends BaseTyping { this: TypeInfoImpl =>
           case _ => Some(valuePositionMsg)
         }
         case _: PLoopSpec => None
+        case _: PRefute => Some(refuteMsg)
         // a relational condition has the same value in all executions, so branching on it in ghost code is a case
         // split in the proof
         case c: PIfClause if c.condition == child && isEnclosingGhost(c) => None

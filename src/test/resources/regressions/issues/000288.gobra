@@ -1,0 +1,21 @@
+// Any copyright is dedicated to the Public Domain.
+// http://creativecommons.org/publicdomain/zero/1.0/
+
+package issue000288
+
+// An untyped constant passed as an argument must be representable in the parameter's type.
+
+const A = 1000000000000000000000000000000000000000000000000000000000000000000000000000000000000992
+const B = 300
+
+func s(i int) {}
+
+func t(b uint8) {}
+
+func main() {
+	//:: ExpectedOutput(type_error)
+	s(A)
+	//:: ExpectedOutput(type_error)
+	t(B)
+	t(B - 100)
+}

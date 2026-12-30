@@ -1,0 +1,19 @@
+// Any copyright is dedicated to the Public Domain.
+// http://creativecommons.org/publicdomain/zero/1.0/
+
+package issue000196
+
+// Assigning an untyped named constant to a local variable must check that it is
+// representable in the variable's (default) type, exactly like a literal.
+
+const large = 21342134123412341234132452314213
+const small = 42
+
+func main() {
+	//:: ExpectedOutput(type_error)
+	notTooLarge := large
+	//:: ExpectedOutput(type_error)
+	tooLarge := 21342134123412341234132452314213
+	fits := small
+	assert fits == 42
+}

@@ -394,7 +394,12 @@ trait ExprTyping extends BaseTyping { this: TypeInfoImpl =>
       val opType = typ(op)
       val notUnbounded = error(n, "bitwise operations are not defined for the `integer` type",
         !isUntypedIntConst(op) && opType == IntT(UnboundedInteger))
-      isExpr(op).out ++ assignableTo.errors(opType, UNTYPED_INT_CONST, mayInit)(op) ++ notUnbounded
+      // Like any other constant expression, a constant bit negation must be representable in the
+      // type it assumes, and only the outermost node of an untyped constant expression is checked
+      // (see isInnerNodeOfUntypedIntConst). For an untyped operand, `^x` is the exact value
+      // -(x+1), so `var x uint8 = ^0` is rejected (-1 overflows uint8), as by gc.
+      val withinBounds = if (isInnerNodeOfUntypedIntConst(n)) noMessages else numExprWithinTypeBounds(n)
+      isExpr(op).out ++ assignableTo.errors(opType, UNTYPED_INT_CONST, mayInit)(op) ++ notUnbounded ++ withinBounds
 
     case n@PIndexedExp(base, index) =>
       val mayInit = isEnclosingMayInit(n)

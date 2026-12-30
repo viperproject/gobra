@@ -2630,6 +2630,13 @@ object Desugar extends LazyLogging {
 
       val src: Meta = meta(expr, info)
 
+      // the value of `e` as an integer literal if `e` is an integer constant expression, otherwise `dflt`
+      def constantFoldedOr(e: PExpression)(dflt: => Writer[in.Expr]): Writer[in.Expr] =
+        info.intConstantEvaluation(e) match {
+          case Some(v) => unit(in.IntLit(v)(src))
+          case None => dflt
+        }
+
       // if expr is a permission and its case is defined in maybePermissionD,
       // then desugaring expr should yield the value returned by that method
       if(info.typ(expr) == PermissionT) {
@@ -2853,25 +2860,17 @@ object Desugar extends LazyLogging {
           case PMod(left, right) => for {l <- go(left); r <- go(right)} yield in.Mod(l, r)(src)
           case PDiv(left, right) => for {l <- go(left); r <- go(right)} yield in.Div(l, r)(src)
 
-          case PBitAnd(left, right) => for {l <- go(left); r <- go(right)} yield in.BitAnd(l, r)(src)
-          case PBitOr(left, right) => for {l <- go(left); r <- go(right)} yield in.BitOr(l, r)(src)
-          case PBitXor(left, right) => for {l <- go(left); r <- go(right)} yield in.BitXor(l, r)(src)
-          case PBitClear(left, right) => for {l <- go(left); r <- go(right)} yield in.BitClear(l, r)(src)
-          case e: PShiftLeft =>
-            // Shift operations are encoded as uninterpreted Viper functions that Silicon cannot
-            // reason about (e.g., `intShiftLeft(1, 2)` is opaque to Z3). Constant-fold when
-            // both operands are statically evaluable so that `var d int = 1 << 2` becomes
-            // `d := 4` in Viper, making `assert(d == 4)` provable.
-            info.intConstantEvaluation(e) match {
-              case Some(v) => unit(in.IntLit(v)(src))
-              case None => for {l <- go(e.left); r <- go(e.right)} yield in.ShiftLeft(l, r)(src)
-            }
-          case e: PShiftRight =>
-            info.intConstantEvaluation(e) match {
-              case Some(v) => unit(in.IntLit(v)(src))
-              case None => for {l <- go(e.left); r <- go(e.right)} yield in.ShiftRight(l, r)(src)
-            }
-          case PBitNegation(exp) => for {e <- go(exp)} yield in.BitNeg(e)(src)
+          // Bitwise and shift operations are encoded as uninterpreted Viper functions that Silicon
+          // cannot reason about (e.g., `intShiftLeft(1, 2)` or `intBitwiseNeg(0)` is opaque to Z3).
+          // Constant-fold them when they are statically evaluable, so that `var d int = 1 << 2`
+          // becomes `d := 4` in Viper and `assert d == 4` is provable.
+          case e@PBitAnd(left, right) => constantFoldedOr(e)(for {l <- go(left); r <- go(right)} yield in.BitAnd(l, r)(src))
+          case e@PBitOr(left, right) => constantFoldedOr(e)(for {l <- go(left); r <- go(right)} yield in.BitOr(l, r)(src))
+          case e@PBitXor(left, right) => constantFoldedOr(e)(for {l <- go(left); r <- go(right)} yield in.BitXor(l, r)(src))
+          case e@PBitClear(left, right) => constantFoldedOr(e)(for {l <- go(left); r <- go(right)} yield in.BitClear(l, r)(src))
+          case e: PShiftLeft => constantFoldedOr(e)(for {l <- go(e.left); r <- go(e.right)} yield in.ShiftLeft(l, r)(src))
+          case e: PShiftRight => constantFoldedOr(e)(for {l <- go(e.left); r <- go(e.right)} yield in.ShiftRight(l, r)(src))
+          case e@PBitNegation(exp) => constantFoldedOr(e)(for {d <- go(exp)} yield in.BitNeg(d)(src))
 
           case l: PLiteral => litD(ctx, info)(l)
 

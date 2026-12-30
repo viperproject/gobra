@@ -35,9 +35,17 @@ class TriggerCheckUnitTests extends AnyFunSuite with Matchers {
     errorCount(x) shouldBe 1
   }
 
-  test("triggers must not contain arithmetic") {
-    errorCount(xPlusOne) shouldBe 1
-    errorCount(app(xPlusOne)) shouldBe 1
+  // TODO: arithmetic is only tolerated until PR #1015 is merged
+  test("arithmetic is tolerated in triggers") {
+    errorCount(xPlusOne) shouldBe 0
+    errorCount(app(xPlusOne)) shouldBe 0
+    errorCount(app(vpr.Minus(x)())) shouldBe 0
+  }
+
+  test("triggers must not contain conditionals, not even inside of arithmetic") {
+    val cond = vpr.CondExp(vpr.TrueLit()(), x, x)()
+    errorCount(app(cond)) shouldBe 1
+    errorCount(app(vpr.Add(cond, x)())) shouldBe 1
   }
 
   test("triggers must not contain let expressions at the top") {

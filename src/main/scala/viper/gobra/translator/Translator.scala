@@ -18,6 +18,7 @@ import viper.gobra.util.Violation
 import viper.silver.ast.{AbstractSourcePosition, SourcePosition}
 import viper.silver.ast.pretty.FastPrettyPrinter
 import viper.silver.ast.utility.Consistency
+import viper.silver.ast.utility.rewriter.Traverse
 import viper.silver.verifier.{AbstractError, ConsistencyError => SilverConsistencyError}
 import viper.silver.{ast => vpr}
 
@@ -37,13 +38,24 @@ object Translator {
     *
     * Silver enforces this rule only when it translates a parsed program. Hence, `checkTransitively` does not report
     * invalid triggers for programs that are directly constructed as an AST.
+    *
+    * Integer arithmetic is tolerated in triggers, even though Viper forbids it, because the encoding of bounded integers
+    * is going to translate arithmetic operations to function applications, which are allowed in triggers.
+    * TODO: remove this exception once PR #1015 is merged.
     */
   private[translator] def checkTriggers(program: vpr.Program): Seq[SilverConsistencyError] =
     program.deepCollect { case trigger: vpr.Trigger => trigger }.flatMap { trigger =>
       trigger.exps
-        .filterNot(Consistency.validTrigger(_, program))
+        .filterNot(exp => Consistency.validTrigger(abstractArithmetic(exp), program))
         .map(exp => SilverConsistencyError(s"$exp is not a valid trigger", trigger.pos))
     }.distinct
+
+  /** Replaces integer arithmetic in `exp` by applications of a dummy function. */
+  private def abstractArithmetic(exp: vpr.Exp): vpr.Exp = exp.transform({
+    case e@(_: vpr.Add | _: vpr.Sub | _: vpr.Mul | _: vpr.Div | _: vpr.Mod | _: vpr.Minus) =>
+      val arith = e.asInstanceOf[vpr.Exp]
+      vpr.FuncApp("arithmetic", arith.subExps)(arith.pos, arith.info, arith.typ, arith.errT)
+  }, Traverse.BottomUp)
 
   def translate(program: Program, pkgInfo: PackageInfo)(config: Config): Either[Vector[VerifierError], BackendVerifier.Task] = {
     val translationConfig = new DfltTranslatorConfig()(config)

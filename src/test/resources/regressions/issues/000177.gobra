@@ -10,6 +10,5 @@ pure func f(p int, q int) bool {
 
 requires forall i int :: 0 <= i && i < len(s) ==> acc(&s[i])
 func test(p int, s []int) {
-	// Viper forbids arithmetic in triggers, so `p+1` has to be bound outside of the quantifier.
-	assert let q := p+1 in forall i int :: { f(q, s[i]) } 0 <= i && i < len(s) ==> f(q, s[i])
+	assert forall i int :: { f(p+1, s[i]) } 0 <= i && i < len(s) ==> f(p+1, s[i])
 }

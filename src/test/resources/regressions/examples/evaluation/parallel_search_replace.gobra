@@ -5,7 +5,7 @@ package pkg
 
 import "sync"
 
-const HalfPerm perm = perm(1, 2)
+const HalfP perm = perm(1, 2)
 
 // Proof Utility: dump a slice into a sequence
 ghost
@@ -83,8 +83,8 @@ func SearchReplace(s []int, x, y int) {
     go worker(c,&wg,x,y)
   }
   invariant acc(c.SendChannel()) && c.SendGivenPerm() == pr
-  invariant acc(wg.WaitGroupP(),HalfPerm) && !wg.WaitMode()
-  invariant (offset == 0 ? acc(wg.WaitGroupP(),HalfPerm) : acc(wg.WaitGroupStarted(),HalfPerm))
+  invariant acc(wg.WaitGroupP(),HalfP) && !wg.WaitMode()
+  invariant (offset == 0 ? acc(wg.WaitGroupP(),HalfP) : acc(wg.WaitGroupStarted(),HalfP))
   invariant 0 <= offset && offset <= len(s)
   invariant forall i int :: offset <= i && i < len(s) ==> acc(&s[i])
   invariant forall i int :: offset <= i && i < len(s) ==> s[i] == s0[i]
@@ -109,9 +109,9 @@ func SearchReplace(s []int, x, y int) {
       &section[i] == &s[i + offset]
     ghost s1 := toSeq(section)
     ghost wpr := replacedPerm{s1,section,x,y}
-    wg.Add(1,HalfPerm,PredTrue{})
+    wg.Add(1,HalfP,PredTrue{})
     ghost if(offset == 0) {
-      wg.Start(HalfPerm,PredTrue{})
+      wg.Start(HalfP,PredTrue{})
     }
     wg.GenerateTokenAndDebt(wpr)
     fold wg.TokenById(wpr,int(len(pseqs)))
@@ -121,8 +121,8 @@ func SearchReplace(s []int, x, y int) {
     c <- section
     offset = nextOffset
   }
-  wg.SetWaitMode(HalfPerm,HalfPerm)
-  wg.Wait(HalfPerm,pseqs)
+  wg.SetWaitMode(HalfP,HalfP)
+  wg.Wait(HalfP,pseqs)
   ghost {
     invariant 0 <= i && i <= len(seqs)
     invariant forall j int :: i <= j && j < len(seqs) ==>

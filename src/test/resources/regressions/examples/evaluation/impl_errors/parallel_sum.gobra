@@ -5,7 +5,7 @@ package pkg
 
 import "sync"
 
-const HalfPerm perm = perm(1, 2)
+const HalfP perm = perm(1, 2)
 
 type Accum struct {
 	sum *int
@@ -13,13 +13,13 @@ type Accum struct {
 }
 
 pred AccInv(x *int, ghost seenSlice ghost []int) {
-	acc(x) && (forall i int :: 0 <= i && i < len(seenSlice) ==> (acc(&seenSlice[i], HalfPerm))) && GhostSum(seenSlice) == *x
+	acc(x) && (forall i int :: 0 <= i && i < len(seenSlice) ==> (acc(&seenSlice[i], HalfP))) && GhostSum(seenSlice) == *x
 }
 
 ghost
 requires acc(c) && acc(c.sum) && acc(c.m) && c.m.state == 0 && c.m.stema == 0
 requires *c.sum == 0
-requires forall i int :: 0 <= i && i < len(seenSlice) ==> acc(&seenSlice[i], HalfPerm)
+requires forall i int :: 0 <= i && i < len(seenSlice) ==> acc(&seenSlice[i], HalfP)
 requires forall i int :: 0 <= i && i < len(seenSlice) ==> seenSlice[i] == 0
 ensures acc(c) && c.m.LockP() && c.m.LockInv() == (AccInv{c.sum, seenSlice})
 decreases
@@ -52,20 +52,20 @@ func ParallelSum(s []int) (res int) {
 	invariant i == 0 ==> w.WaitGroupP()
 	// Martin suggested the following line instead of the previous one, with the goal of
 	// deleting the invariant `i >= 0`. However, that is insufficient to prove the loop invariant
-	// invariant i != 0 ==> acc(w.WaitGroupP(), HalfPerm) && acc(w.WaitGroupStarted(), HalfPerm)
-	invariant i > 0 ==> acc(w.WaitGroupP(), HalfPerm) && acc(w.WaitGroupStarted(), HalfPerm)
-	invariant forall i int :: 0 <= i && i < len(s) ==> acc(&s[i], HalfPerm)
+	// invariant i != 0 ==> acc(w.WaitGroupP(), HalfP) && acc(w.WaitGroupStarted(), HalfP)
+	invariant i > 0 ==> acc(w.WaitGroupP(), HalfP) && acc(w.WaitGroupStarted(), HalfP)
+	invariant forall i int :: 0 <= i && i < len(s) ==> acc(&s[i], HalfP)
 	invariant forall j int :: 0 <= j && j < i ==> tokens[j] == locHasVal{&seenSlice[j],s[j]}
 	invariant forall j int :: 0 <= j && j < i ==> w.TokenById(tokens[j], j)
 	invariant !w.WaitMode()
 	invariant acc(c, _)
 	invariant acc(c.m.LockP(), _) && c.m.LockInv() == AccInv{c.sum, seenSlice}
-	invariant forall j int :: i <= j && j < n ==> acc(&seenSlice[j], HalfPerm)
+	invariant forall j int :: i <= j && j < n ==> acc(&seenSlice[j], HalfP)
 	invariant forall j int :: i <= j && j < n ==> seenSlice[j] == 0
 	for i := 0; i < n; i++ {
-		w.Add(1, HalfPerm, PredTrue{})
+		w.Add(1, HalfP, PredTrue{})
 		ghost if i == 0 {
-			w.Start(HalfPerm, PredTrue{})
+			w.Start(HalfP, PredTrue{})
 		}
 		tokens = tokens ++ seq[pred()]{ locHasVal{&seenSlice[i], s[i]} }
 		w.GenerateTokenAndDebt(tokens[i])
@@ -73,13 +73,13 @@ func ParallelSum(s []int) (res int) {
 		go worker(w, c, s[i], seenSlice, i)
 	}
 
-	w.SetWaitMode(HalfPerm, HalfPerm)
+	w.SetWaitMode(HalfP, HalfP)
 	w.Wait(perm(1, 1), tokens)
 	ghost {
 		invariant 0 <= i && i <= n
-		invariant forall j int :: 0 <= j && j < n ==> acc(&s[j], HalfPerm)
+		invariant forall j int :: 0 <= j && j < n ==> acc(&s[j], HalfP)
 		invariant forall j int :: 0 <= j && j < n ==> tokens[j] == locHasVal{&seenSlice[j],s[j]}
-		invariant forall j int :: 0 <= j && j < n ==> (j < i ? acc(&seenSlice[j], HalfPerm) && seenSlice[j] == s[j] : sync.InjEval(tokens[j], j))
+		invariant forall j int :: 0 <= j && j < n ==> (j < i ? acc(&seenSlice[j], HalfP) && seenSlice[j] == s[j] : sync.InjEval(tokens[j], j))
 		decreases n - i
 		for i:=0; i < n; i++ {
 			unfold sync.InjEval(tokens[i], i)
@@ -98,10 +98,10 @@ func ParallelSum(s []int) (res int) {
 
 ghost
 requires len(a) == len(b)
-requires forall j int :: 0 <= j && j < len(a) ==> acc(&a[j], HalfPerm)
+requires forall j int :: 0 <= j && j < len(a) ==> acc(&a[j], HalfP)
 requires forall j int :: 0 <= j && j < len(b) ==> acc(&b[j], perm(1, 4)) && b[j] == a[j]
 ensures old(Sum(a) - GhostSum(b)) == 0
-ensures forall j int :: 0 <= j && j < len(a) ==> acc(&a[j], HalfPerm)
+ensures forall j int :: 0 <= j && j < len(a) ==> acc(&a[j], HalfP)
 ensures forall j int :: 0 <= j && j < len(b) ==> acc(&b[j], perm(1, 4))
 decreases len(a)
 func sumExtensional(ghost a []int, ghost b ghost []int) {
@@ -111,7 +111,7 @@ func sumExtensional(ghost a []int, ghost b ghost []int) {
 }
 
 pred locHasVal(loc gpointer[int], val int) {
-	acc(loc, HalfPerm) && *loc == val
+	acc(loc, HalfP) && *loc == val
 }
 
 
@@ -147,7 +147,7 @@ func update(ghost s ghost []int, ghost pos, val int) {
 }
 
 requires acc(accum, _)
-requires acc(&seenSlice[pos], HalfPerm) && seenSlice[pos] == 0
+requires acc(&seenSlice[pos], HalfP) && seenSlice[pos] == 0
 requires acc(accum.m.LockP(), _) && accum.m.LockInv() == AccInv{accum.sum, seenSlice}
 requires 0 <= pos && pos < len(seenSlice)
 requires w.UnitDebt(locHasVal{&seenSlice[pos],val})

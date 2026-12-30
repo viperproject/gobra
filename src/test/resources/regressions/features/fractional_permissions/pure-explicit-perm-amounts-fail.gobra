@@ -3,7 +3,7 @@
 
 package pureexplicitpermamounts
 
-const ReadPerm perm = perm(1, 2)
+const ReadP perm = perm(1, 2)
 
 // Pure members ignore permission amounts. Thus, explicit permission amounts
 // (including wildcards) in accessibility predicates are rejected in their
@@ -24,7 +24,7 @@ pure func ok(x *int, y *cell, s []int) int {
 }
 
 //:: ExpectedOutput(type_error)
-requires acc(x, ReadPerm)
+requires acc(x, ReadP)
 decreases
 pure func fracPre(x *int) int { return *x }
 
@@ -39,12 +39,12 @@ decreases
 pure func writePermPre(x *int) int { return *x }
 
 //:: ExpectedOutput(type_error)
-requires forall i int :: { &s[i] } 0 <= i && i < len(s) ==> acc(&s[i], ReadPerm)
+requires forall i int :: { &s[i] } 0 <= i && i < len(s) ==> acc(&s[i], ReadP)
 decreases
 pure func quantifiedPre(s []int) int { return len(s) }
 
 //:: ExpectedOutput(type_error)
-requires acc(mem(y), ReadPerm)
+requires acc(mem(y), ReadP)
 decreases
 pure func predPre(y *cell) int { return 0 }
 
@@ -57,7 +57,7 @@ pure func unfoldingBody(y *cell) int {
 
 requires mem(y)
 //:: ExpectedOutput(type_error)
-decreases acc(mem(y), ReadPerm)
+decreases acc(mem(y), ReadP)
 pure func measure(y *cell) int { return 0 }
 
 requires p > noPerm
@@ -70,7 +70,7 @@ type itf interface {
 	pred inv()
 
 	//:: ExpectedOutput(type_error)
-	requires acc(inv(), ReadPerm)
+	requires acc(inv(), ReadP)
 	decreases
 	pure Get() int
 }
@@ -78,15 +78,15 @@ type itf interface {
 func closure() {
 	cl :=
 		//:: ExpectedOutput(type_error)
-		requires acc(x, ReadPerm)
+		requires acc(x, ReadP)
 		decreases
 		pure func(x *int) int { return *x }
 	_ = cl
 }
 
 // non-pure members may still use explicit permission amounts
-requires acc(x, ReadPerm) && acc(mem(y), _)
-ensures  acc(x, ReadPerm) && acc(mem(y), _)
+requires acc(x, ReadP) && acc(mem(y), _)
+ensures  acc(x, ReadP) && acc(mem(y), _)
 func nonPure(x *int, y *cell) int {
 	return *x
 }

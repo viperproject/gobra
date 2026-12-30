@@ -5,7 +5,7 @@ package pkg2
 
 import "pkg1"
 
-const ReadPerm perm = perm(1, 2)
+const ReadP perm = perm(1, 2)
 
 type Rect struct {
   width int
@@ -13,7 +13,7 @@ type Rect struct {
 }
 
 pred (r *Rect) mem() {
-  acc(r, ReadPerm)
+  acc(r, ReadP)
 }
 
 requires acc(r)
@@ -22,8 +22,8 @@ pure func (r *Rect) Size() bool {
   return r.width > 0 && r.height > 0
 }
 
-requires acc(r, ReadPerm) && r.Size()
-ensures  acc(r, ReadPerm) && ret > 0
+requires acc(r, ReadP) && r.Size()
+ensures  acc(r, ReadP) && ret > 0
 func (r *Rect) Area() (ret int) {
   return r.width * r.height
 }
@@ -44,7 +44,7 @@ type Circle struct {
 }
 
 pred (c *Circle) mem() {
-  acc(c, ReadPerm)
+  acc(c, ReadP)
 }
 
 requires acc(c)
@@ -53,8 +53,8 @@ pure func (c *Circle) Size() bool {
   return c.radius > 0
 }
 
-requires acc(c, ReadPerm) && c.Size()
-ensures acc(c, ReadPerm) && ret > 0
+requires acc(c, ReadP) && c.Size()
+ensures acc(c, ReadP) && ret > 0
 func (c *Circle) Area() (ret int) {
   return c.radius * c.radius * 3
 }

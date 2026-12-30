@@ -3,13 +3,13 @@
 
 package pkg
 
-const ReadPerm perm = perm(1, 2)
+const ReadP perm = perm(1, 2)
 
 type foo interface {
 	bar
 
-	requires acc(Mem(), ReadPerm)
-	ensures acc(Mem(), ReadPerm)
+	requires acc(Mem(), ReadP)
+	ensures acc(Mem(), ReadP)
 	f() int
 }
 
@@ -23,12 +23,12 @@ type test struct {
 
 pred (x *test) Mem() { acc(x) }
 
-requires acc(x.Mem(), ReadPerm)
-ensures acc(x.Mem(), ReadPerm)
+requires acc(x.Mem(), ReadP)
+ensures acc(x.Mem(), ReadP)
 func (x *test) f() (res int) {
-	unfold acc(x.Mem(), ReadPerm)
+	unfold acc(x.Mem(), ReadP)
 	res = x.n
-	fold acc(x.Mem(), ReadPerm)
+	fold acc(x.Mem(), ReadP)
 }
 
 (*test) implements foo {

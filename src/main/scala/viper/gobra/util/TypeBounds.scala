@@ -66,15 +66,25 @@ object TypeBounds {
   sealed abstract class AbstractSignedInteger32(override val name: String) extends BoundedIntegerKind(name, 32) with Signed
   object DefaultInt extends AbstractSignedInteger32("int") // int definition when Gobra runs in 32-bit (i.e. default) mode
   object SignedInteger32 extends AbstractSignedInteger32("int32")
-  object Rune extends AbstractSignedInteger32("rune")
+  /**
+    * `rune` is an alias for `int32` in Go (the two are identical types), so it denotes the same
+    * kind; keeping a separate kind made the internal AST and the encodings treat them as
+    * different types, e.g. `merge(int32, rune)` failed.
+    */
+  val Rune: SignedInteger32.type = SignedInteger32
 
   sealed abstract class AbstractSignedInteger64(override val name: String) extends BoundedIntegerKind(name, 64) with Signed
   object SignedInteger64 extends AbstractSignedInteger64("int64")
   object IntWith64Bit extends AbstractSignedInteger64("int") // int definition when Gobra runs in 64-bit mode
 
   sealed abstract class AbstractUnsignedInteger8(override val name: String) extends BoundedIntegerKind(name, 8) with Unsigned
-  object Byte extends AbstractUnsignedInteger8("byte") with Unsigned
   object UnsignedInteger8 extends AbstractUnsignedInteger8("uint8") with Unsigned
+  /**
+    * `byte` is an alias for `uint8` in Go (the two are identical types), so it denotes the same
+    * kind; keeping a separate kind crashed Gobra on `c |= b` for `c uint8` and `b byte` (#784)
+    * and on a `[1]uint8` literal used as a `[1]byte` (#799).
+    */
+  val Byte: UnsignedInteger8.type = UnsignedInteger8
 
   object UnsignedInteger16 extends BoundedIntegerKind("uint16", 16) with Unsigned
 

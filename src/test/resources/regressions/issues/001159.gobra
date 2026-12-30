@@ -1,0 +1,26 @@
+// Any copyright is dedicated to the Public Domain.
+// http://creativecommons.org/publicdomain/zero/1.0/
+
+package issue001159
+
+// ##(--overflow)
+
+// Quantifiers in the body of a pure function are supported with overflow checks.
+
+ghost
+decreases
+pure func P() bool {
+	return forall i int :: i == i
+}
+
+ghost
+decreases
+pure func Q() bool {
+	return exists i int :: i == 0
+}
+
+ghost
+decreases
+pure func R(s seq[int]) bool {
+	return forall i int :: 0 <= i && i < len(s) ==> s[i] <= s[i]
+}

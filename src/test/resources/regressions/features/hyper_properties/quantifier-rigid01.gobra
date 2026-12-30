@@ -28,12 +28,14 @@ func caller(s seq[int]) {
 	assert low(s[0]) && low(s[1])
 }
 
+// The index ranges over `integer` rather than `int`: the length of a ghost sequence is unbounded,
+// so quantifying over `int` would not cover every index and would not entail `low(s)`.
 ghost
-requires low(len(s)) && forall i int :: { s[i] } 0 <= i && i < rel(len(s), 0) ==> low(s[i])
+requires low(len(s)) && forall i integer :: { s[i] } 0 <= i && i < rel(len(s), 0) ==> low(s[i])
 ensures  low(s)
 decreases
 func elementwise(s seq[int]) {
-	assert forall i int :: { s[i] } 0 <= i && i < rel(len(s), 0) ==> rel(s, 0)[i] == rel(s, 1)[i]
+	assert forall i integer :: { s[i] } 0 <= i && i < rel(len(s), 0) ==> rel(s, 0)[i] == rel(s, 1)[i]
 }
 
 ghost

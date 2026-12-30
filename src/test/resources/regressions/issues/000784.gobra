@@ -1,0 +1,38 @@
+// Any copyright is dedicated to the Public Domain.
+// http://creativecommons.org/publicdomain/zero/1.0/
+
+package issue000784
+
+// `byte` is an alias for `uint8` and `rune` an alias for `int32`: they are identical types and
+// can be mixed freely.
+
+func foo() {
+	var b byte = 0
+	var c uint8 = 0
+
+	c |= b
+}
+
+func arith() {
+	var b byte = 3
+	var c uint8 = 5
+	var d byte = c + b
+	assert d == 8
+	var e uint8 = d
+	assert e == 8
+
+	var r rune = 'a'
+	var i32 int32 = 2
+	r += i32
+	var i int32 = r
+	assert i == 99
+}
+
+func interfaces() {
+	var x interface{} = uint8(7)
+	y, ok := x.(byte)
+	assert ok && y == 7
+	var z interface{} = rune('z')
+	w, ok2 := z.(int32)
+	assert ok2 && w == 122
+}

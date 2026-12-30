@@ -1,0 +1,24 @@
+// Any copyright is dedicated to the Public Domain.
+// http://creativecommons.org/publicdomain/zero/1.0/
+
+package issue000799
+
+// `[N]uint8` and `[]uint8` are identical to `[N]byte` and `[]byte`.
+
+type Person struct {
+	Age [1]byte
+}
+
+func test() {
+	joao := &Person{
+		Age: [1]uint8{50},
+	}
+	assert joao.Age[0] == 50
+}
+
+func strings() {
+	s := string([]uint8{104, 105})
+	bs := []uint8(s)
+	var bb []byte = bs
+	assert len(bb) == len(s)
+}

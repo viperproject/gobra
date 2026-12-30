@@ -29,6 +29,7 @@ func caller(s seq[int]) {
 }
 
 ghost
+requires active(0) && active(1)
 requires low(len(s)) && forall i int :: { s[i] } 0 <= i && i < rel(len(s), 0) ==> low(s[i])
 ensures  low(s)
 decreases
@@ -37,6 +38,7 @@ func elementwise(s seq[int]) {
 }
 
 ghost
+requires active(0) && active(1)
 requires low(len(s))
 requires exists i int :: { s[i] } 0 <= i && i < rel(len(s), 0) && low(s[i]) && rel(s[i], 0) > 0
 ensures  exists j int :: { s[j] } 0 <= j && j < rel(len(s), 0) && rel(s[j], 0) == rel(s[j], 1)

@@ -87,12 +87,21 @@ class AssertionEncoding(config: Config) extends Encoding {
     case n: in.Rel if !config.hyperMode =>
       // TODO: in the future, allow reading values in execution 0
       Violation.violation(s"rel expressions are only supported in hyper mode, but got $n")
+    case n@ in.Active(i) if !config.hyperMode =>
+      // the single execution is execution 0
+      for { vi <- ctx.expression(i) } yield withSrc(vpr.EqCmp(vi, vpr.IntLit(0)()), n)
     case n@ in.Low(e) => ctx.low(e)(n)
     case n: in.LowContext => unit(withSrc(SIFLowEventExp(), n))
     case n@ in.Rel(e, i) => for {
       ve <- ctx.expression(e)
       vi <- ctx.expression(i)
-    } yield withSrc(SIFRelExp(ve, vi.asInstanceOf[vpr.IntLit]), n)
+      // `ExecutionsTransform` turns the index into a literal
+      lit = vi match {
+        case l: vpr.IntLit => l
+        case other => Violation.violation(s"Expected a literal as the index of rel, but got $other")
+      }
+    } yield withSrc(SIFRelExp(ve, lit), n)
+    case n@ in.Active(i) => for { vi <- ctx.expression(i) } yield withSrc(viper.hyperfuncs.HFActiveExp(vi), n)
   }
 
   override def assertion(ctx: Context): in.Assertion ==> CodeWriter[vpr.Exp] = {

@@ -732,7 +732,7 @@ object Desugar extends LazyLogging {
       val funcInfo = pureFunctionMemberOrLitD(decl, fsrc, new FunctionContext(_ => _ => in.Seqn(Vector.empty)(fsrc)), info)
 
       in.PureFunction(name, funcInfo.args, funcInfo.results, funcInfo.pres,
-        funcInfo.posts, funcInfo.terminationMeasures, funcInfo.backendAnnotations, funcInfo.body, funcInfo.isOpaque)(fsrc)
+        funcInfo.posts, funcInfo.terminationMeasures, funcInfo.backendAnnotations, funcInfo.body, funcInfo.isOpaque, funcInfo.isHyper)(fsrc)
     }
 
     private case class PureFunctionInfo(args: Vector[in.Parameter.In],
@@ -743,7 +743,8 @@ object Desugar extends LazyLogging {
                                         terminationMeasures: Vector[in.TerminationMeasure],
                                         backendAnnotations: Vector[BackendAnnotation],
                                         body: Option[in.Expr],
-                                        isOpaque: Boolean)
+                                        isOpaque: Boolean,
+                                        isHyper: Boolean)
 
 
     private def pureFunctionMemberOrLitD(decl: PFunctionOrClosureDecl, fsrc: Meta, outerCtx: FunctionContext, info: TypeInfo): PureFunctionInfo = {
@@ -803,7 +804,7 @@ object Desugar extends LazyLogging {
       }
       val annotations = desugarBackendAnnotations(decl.spec.backendAnnotations)
 
-      PureFunctionInfo(args, capturedWithAliases, returns, pres, posts, terminationMeasure, annotations, bodyOpt, isOpaque)
+      PureFunctionInfo(args, capturedWithAliases, returns, pres, posts, terminationMeasure, annotations, bodyOpt, isOpaque, decl.spec.isHyper)
     }
 
 
@@ -981,7 +982,7 @@ object Desugar extends LazyLogging {
           implicitConversion(res.typ, returns.head.typ, res)
       }
       val annotations = desugarBackendAnnotations(decl.spec.backendAnnotations)
-      in.PureMethod(recv, name, args, returns, pres, posts, terminationMeasure, annotations, bodyOpt, isOpaque)(fsrc)
+      in.PureMethod(recv, name, args, returns, pres, posts, terminationMeasure, annotations, bodyOpt, isOpaque, decl.spec.isHyper)(fsrc)
     }
 
     def fpredicateD(decl: PFPredicateDecl): in.FPredicate = {
@@ -2188,6 +2189,8 @@ object Desugar extends LazyLogging {
     }
 
     def functionLikeCallDAux(ctx: FunctionContext, info: TypeInfo)(p: ap.FunctionLikeCall, expr: PInvoke)(src: Meta): Writer[Either[(Vector[in.LocalVar], in.Stmt), in.Expr]] = p match {
+      case ap.FunctionCall(f: ap.BuiltInFunction, Vector(index)) if f.symb.tag == ActiveFunctionTag =>
+        for { dIndex <- exprD(ctx, info)(index) } yield Right(in.Active(dIndex)(src))
       case p: ap.FunctionCall => functionCallDAux(ctx, info)(p, expr)(src)
       case _: ap.ClosureCall => closureCallDAux(ctx, info)(expr)(src)
     }
@@ -3437,7 +3440,7 @@ object Desugar extends LazyLogging {
           val isOpaque = m.spec.isOpaque
 
           val mem = if (m.spec.isPure) {
-            in.PureMethod(recv, proxy, args, returns, pres, posts, terminationMeasures, annotations, None, isOpaque)(src)
+            in.PureMethod(recv, proxy, args, returns, pres, posts, terminationMeasures, annotations, None, isOpaque, isHyper = false)(src)
           } else {
             in.Method(recv, proxy, args, returns, pres, posts, terminationMeasures, annotations, None)(src)
           }
@@ -3938,7 +3941,7 @@ object Desugar extends LazyLogging {
       val spec: in.FunctionMember = if (decl.spec.isPure) {
         val funcInfo = pureFunctionMemberOrLitD(decl, fsrc, emptyCtx, info)
         in.PureFunction(proxy, funcInfo.args, funcInfo.results, funcInfo.pres, funcInfo.posts,
-          funcInfo.terminationMeasures, funcInfo.backendAnnotations, None, isOpaque = false)(fsrc)
+          funcInfo.terminationMeasures, funcInfo.backendAnnotations, None, isOpaque = false, isHyper = false)(fsrc)
       } else {
         val funcInfo = functionMemberOrLitD(decl, fsrc, emptyCtx)
         in.Function(proxy, funcInfo.args, funcInfo.results, funcInfo.pres, funcInfo.posts,
@@ -4082,6 +4085,9 @@ object Desugar extends LazyLogging {
         in.SliceT(elemD, addrMod)
 
       case Type.PermissionT => in.PermissionT(addrMod)
+
+      // execution identifiers are integers of their own kind, see `in.ExecT`
+      case Type.ExecT => in.ExecT(addrMod)
 
       case _ => Violation.violation(s"got unexpected type $t")
     }
@@ -4653,10 +4659,11 @@ object Desugar extends LazyLogging {
 
         case PLow(exp) => for { wExp <- go(exp) } yield in.Low(wExp)(src)
         case PLowContext() => unit(in.LowContext()(src))
-        case PRel(exp, lit) => for {
+        // the index is a literal or an execution identifier, see `ExecutionsTransform`
+        case PRel(exp, index) => for {
           dExp <- go(exp)
-          dLit <- go(lit)
-        } yield in.Rel(dExp, dLit.asInstanceOf[in.IntLit])(src)
+          dIndex <- go(index)
+        } yield in.Rel(dExp, dIndex)(src)
 
         case PElem(left, right) => for {
           dleft <- go(left)

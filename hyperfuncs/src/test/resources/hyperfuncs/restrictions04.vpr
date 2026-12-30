@@ -1,0 +1,79 @@
+// Any copyright is dedicated to the Public Domain.
+// http://creativecommons.org/publicdomain/zero/1.0/
+
+// In a quantifier over a relational assertion, the quantified variables have one value for all executions. Every other
+// expression outside of low, rel, and calls of hyperfunctions must have one value for all executions as well.
+
+field f: Int
+
+hyperfunction Low(x: Int): Bool
+{ low(x) }
+
+// The executions may disagree on |s|.
+method sizes(s: Seq[Int])
+  //:: ExpectedOutput(consistency.error)
+  requires forall i: Int :: 0 <= i && i < |s| ==> low(s[i])
+
+// Accepted: the bound is the length in execution 0.
+method sizesOk(s: Seq[Int])
+  requires active(0) && active(1)
+  requires low(|s|)
+  requires forall i: Int :: 0 <= i && i < rel(|s|, 0) ==> low(s[i])
+
+// Accepted: a constant bound.
+method constantBound(s: Seq[Int])
+  requires |s| == 2
+  requires forall i: Int :: 0 <= i && i < 2 ==> low(s[i])
+
+// Calls of hyperfunctions make a quantifier relational as well.
+method callsHyper(s: Seq[Int])
+  //:: ExpectedOutput(consistency.error)
+  requires forall i: Int :: 0 <= i && i < |s| ==> Low(s[i])
+
+// Heap reads outside of low.
+method heap(x: Ref)
+  requires acc(x.f)
+  //:: ExpectedOutput(consistency.error)
+  requires forall i: Int :: i == x.f ==> low(i)
+
+// Program variables outside of low.
+method variable(x: Int)
+  //:: ExpectedOutput(consistency.error)
+  requires exists i: Int :: i == x && low(i)
+
+// Access predicates of a relational quantifier are per-execution.
+method mixed(x: Ref)
+  //:: ExpectedOutput(consistency.error)
+  requires forall i: Int :: 0 <= i && i < 2 && low(i) ==> acc(x.f)
+
+// Viper splits a conjunction under a quantified permission into one quantifier per conjunct, so here the access
+// predicate is in a quantifier without relational assertions.
+method mixedSplit(x: Ref)
+  requires forall i: Int :: 0 <= i && i < 2 ==> acc(x.f) && low(i)
+
+// Quantifiers without relational assertions are not restricted.
+method unary(s: Seq[Int])
+  requires forall i: Int :: 0 <= i && i < |s| ==> s[i] > 0
+
+// Quantifiers over executions only are unrolled, and not restricted.
+method execQuantifier(x: Int)
+  requires forall i: Exec :: x > 0 && active(i)
+
+// The rule applies in hyperfunctions as well.
+hyperfunction LowSeq(s: Seq[Int]): Bool
+{
+  low(|s|) &&
+    //:: ExpectedOutput(consistency.error)
+    forall i: Int :: 0 <= i && i < |s| ==> low(s[i])
+}
+
+// Calls of functions have a value per execution, like heap reads, also with arguments of one value.
+function bound(n: Int): Int { n }
+
+method functionCall()
+  //:: ExpectedOutput(consistency.error)
+  requires forall i: Int :: 0 <= i && i < bound(3) ==> low(i)
+
+method functionCallOk()
+  requires active(0)
+  requires forall i: Int :: 0 <= i && i < rel(bound(3), 0) ==> low(i)

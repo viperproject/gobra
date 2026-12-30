@@ -1,0 +1,36 @@
+// Any copyright is dedicated to the Public Domain.
+// http://creativecommons.org/publicdomain/zero/1.0/
+
+// The termination proof of a hyperfunction is a unary method whose precondition is the unary projection of the
+// hyperfunction's precondition. The projection must only weaken the precondition, also where a relational atom occurs
+// in a negative position (under `!` or on the left of `==>`). Otherwise, the projected precondition is `false` and the
+// termination proof is vacuous. Each hyperfunction below recurses without decreasing its measure, so its termination
+// must fail. `Loops` in features01.vpr is the same with a relational atom in a positive position.
+
+hyperfunction G(n: Int): Bool
+  decreases
+{ low(n) }
+
+// a call of a hyperfunction under a negation
+hyperfunction LoopsNotCall(n: Int): Int
+  requires active(0)
+  requires !G(n)
+  decreases n
+//:: ExpectedOutput(termination.failed:tuple.false)
+{ rel(n, 0) <= 0 ? 0 : LoopsNotCall(n) + rel(n, 0) }
+
+// `low` under a negation
+hyperfunction LoopsNotLow(n: Int): Int
+  requires active(0)
+  requires !low(n)
+  decreases n
+//:: ExpectedOutput(termination.failed:tuple.false)
+{ rel(n, 0) <= 0 ? 0 : LoopsNotLow(n) + rel(n, 0) }
+
+// a call of a hyperfunction on the left of an implication
+hyperfunction LoopsImplies(n: Int): Int
+  requires active(0)
+  requires G(n) ==> false
+  decreases n
+//:: ExpectedOutput(termination.failed:tuple.false)
+{ rel(n, 0) <= 0 ? 0 : LoopsImplies(n) + rel(n, 0) }

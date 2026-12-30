@@ -1,0 +1,28 @@
+// Any copyright is dedicated to the Public Domain.
+// http://creativecommons.org/publicdomain/zero/1.0/
+
+package issue000994
+
+// ##(--hyperMode --enableExperimentalHyperFeatures --experimentalHyperfuncs)
+
+// Relational expressions in `refute` are rejected by the type checker (they made Gobra crash).
+
+decreases
+hyperfunc IsLow(x int) bool {
+	return low(x)
+}
+
+requires active(0) && active(1)
+func refutes(t int) {
+	//:: ExpectedOutput(type_error)
+	refute rel(t, 0) < rel(t, 1) ==> false
+	//:: ExpectedOutput(type_error)
+	refute low(t)
+	//:: ExpectedOutput(type_error)
+	refute lowContext()
+	//:: ExpectedOutput(type_error)
+	refute t == 0 && IsLow(t)
+	//:: ExpectedOutput(type_error)
+	refute active(0)
+	refute t == 0
+}

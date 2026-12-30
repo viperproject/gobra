@@ -3,6 +3,8 @@
 
 package main
 
+const ReadPerm perm = perm(1, 2)
+
 pred (t *T) Mem() {
 	acc(t) && t.Cons()
 }
@@ -15,11 +17,11 @@ type T struct {
 	f [1]int
 }
 
-preserves acc(t.Mem(), perm(1, 2))
+preserves acc(t.Mem(), ReadPerm)
 func (t *T) foo() {
-	unfold acc(t.Mem(), perm(1, 2))
-	unfold acc(t.Cons(), perm(1, 2))
-	fold acc(t.Cons(), perm(1, 2))
-	fold acc(t.Mem(), perm(1, 2))
+	unfold acc(t.Mem(), ReadPerm)
+	unfold acc(t.Cons(), ReadPerm)
+	fold acc(t.Cons(), ReadPerm)
+	fold acc(t.Mem(), ReadPerm)
 	return
 }

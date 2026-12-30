@@ -1,0 +1,43 @@
+// Any copyright is dedicated to the Public Domain.
+// http://creativecommons.org/publicdomain/zero/1.0/
+
+package integers
+
+// The bit negation ^x of an untyped constant x is the exact value -(x+1); like any other
+// constant expression, it must be representable in the type it assumes (accepted by gc).
+
+const C0 = ^0
+const C1 uint8 = ^uint8(0)
+
+func bitNegRepresentable() {
+	var a int8 = ^0
+	assert a == -1
+	var b uint8 = ^uint8(0)
+	assert b == 255
+	var c uint16 = ^uint16(1)
+	assert c == 65534
+	d := ^0
+	assert d == -1
+	var e uint8 = ^(-256)
+	assert e == 255
+	var f int64 = ^9223372036854775807
+	assert f == -9223372036854775808
+	// only the outermost node of an untyped constant expression must be representable
+	var g int8 = ^127 + ^(-129)
+	assert g == 0
+	assert C0 == -1 && C1 == 255
+}
+
+// constant bitwise expressions are folded by the desugarer, so their values are known
+func bitwiseConstantsFolded() {
+	var a uint8 = 255 &^ 15
+	assert a == 240
+	var b uint8 = uint8(12) & 10
+	assert b == 8
+	var c int8 = -53 ^ 32
+	assert c == -21
+	var d int16 = 0b1010 | 0b0101
+	assert d == 15
+	var e uint32 = ^uint32(0) >> 28
+	assert e == 15
+}

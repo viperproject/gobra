@@ -12,7 +12,6 @@ import viper.gobra.ast.{internal => in}
 import viper.gobra.translator.Names
 import viper.gobra.translator.context.Context
 import viper.gobra.translator.util.ViperUtil
-import viper.gobra.util.TypeBounds
 import viper.silver.{ast => vpr}
 
 /** Encoding of Gobra types into Viper expressions. */
@@ -56,13 +55,8 @@ class TypeComponentImpl extends TypeComponent {
     case t: TypeHead.AdtHD => t.name
     case t: TypeHead.AdtClauseHD => t.name
 
-    case t: TypeHead.IntHD =>
-      // For identical types a representative is picked
-      t.kind match {
-        case TypeBounds.Rune => TypeBounds.SignedInteger32.name
-        case TypeBounds.UnsignedInteger8 => TypeBounds.Byte.name
-        case tb => tb.name
-      }
+    // identical types (e.g. `byte` and `uint8`) have the same kind
+    case t: TypeHead.IntHD => t.kind.name
 
     case t: TypeHead.StructHD =>
       val fields = t.fields.map{ case (f, g) => if (g) s"${f}G" else s"${f}A" }

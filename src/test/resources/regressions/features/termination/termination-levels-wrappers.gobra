@@ -11,7 +11,7 @@ type Func interface {
 	pred Mem()
 
 	ghost
-	requires acc(Mem(), _)
+	requires Mem()
 	decreases Mem()
 	pure TerminationLevel() level
 
@@ -27,7 +27,7 @@ type Zero struct{}
 pred (z Zero) Mem() { true }
 
 ghost
-requires acc(z.Mem(), _)
+requires z.Mem()
 decreases z.Mem()
 pure func (z Zero) TerminationLevel() level { return emptyLevel() }
 
@@ -43,10 +43,10 @@ type Plus1 struct{ f Func }
 pred (p Plus1) Mem() { p.f != nil && p.f.Mem() }
 
 ghost
-requires acc(p.Mem(), _)
+requires p.Mem()
 decreases p.Mem()
 pure func (p Plus1) TerminationLevel() level {
-	return unfolding acc(p.Mem(), _) in levelOf(p.f)
+	return unfolding p.Mem() in levelOf(p.f)
 }
 
 requires acc(p.Mem(), 1/2)
@@ -85,7 +85,7 @@ type Bad struct{ f Func }
 pred (b Bad) Mem() { b.f != nil && b.f.Mem() }
 
 ghost
-requires acc(b.Mem(), _)
+requires b.Mem()
 decreases b.Mem()
 pure func (b Bad) TerminationLevel() level { return emptyLevel() }
 

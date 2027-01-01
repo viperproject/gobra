@@ -70,17 +70,15 @@ object ConfigDefaults {
   val DefaultZ3APIMode: Boolean = false
   val DefaultDisableNL: Boolean = false
   val DefaultMCEMode: MCE.Mode = MCE.Enabled
-  val DefaultHyperMode: Hyper.Mode = Hyper.Disabled
+  val DefaultHyperMode: Boolean = false
   val DefaultEnableExperimentalHyperFeatures: Boolean = false
   val DefaultNoVerify: Boolean = false
   val DefaultNoStreamErrors: Boolean = false
   val DefaultParseAndTypeCheckMode: TaskManagerMode = TaskManagerMode.Parallel
   val DefaultRequireTriggers: Boolean = false
   val DefaultDisableSetAxiomatization: Boolean = false
-  val DefaultDisableCheckTerminationPureFns: Boolean = false
   val DefaultUnsafeWildcardOptimization: Boolean = false
   val DefaultMoreJoins: MoreJoins.Mode = MoreJoins.Disabled
-  val DefaultRespectFunctionPrePermAmounts: Boolean = false
   val DefaultEnableExperimentalFriendClauses: Boolean = false
   val DefaultAssertTimeout: Option[Int] = None
 }
@@ -115,29 +113,6 @@ object MCE {
 object MCEConverter extends CliEnumConverter.CliEnum[MCE.Mode] {
   import MCE._
   override def values: List[MCE.Mode] = List(Enabled, OnDemand, Disabled)
-}
-
-object Hyper {
-  sealed trait Mode {
-    def name: String
-  }
-  case object Enabled extends Mode {
-    override val name: String = "on"
-  }
-  /** uses more complete encoding that does not enforce low guards for control flow */
-  case object EnabledExtended extends Mode {
-    override val name: String = "extended"
-  }
-  case object Disabled extends Mode {
-    override val name: String = "off"
-  }
-  case object NoMajor extends Mode {
-    override val name: String = "noMajor"
-  }
-
-  val values: Seq[Mode] = Seq(Enabled, EnabledExtended, Disabled, NoMajor)
-
-  def withName(name: String): Option[Mode] = values.find(_.name == name)
 }
 
 object MoreJoins {
@@ -233,18 +208,15 @@ case class Config(
                    z3APIMode: Boolean = ConfigDefaults.DefaultZ3APIMode,
                    disableNL: Boolean = ConfigDefaults.DefaultDisableNL,
                    mceMode: MCE.Mode = ConfigDefaults.DefaultMCEMode,
-                   // `None` indicates that no mode has been specified and instructs Gobra to use the default hyper mode
-                   hyperMode: Option[Hyper.Mode] = None,
+                   hyperMode: Boolean = ConfigDefaults.DefaultHyperMode,
                    enableExperimentalHyperFeatures: Boolean = ConfigDefaults.DefaultEnableExperimentalHyperFeatures,
                    noStreamErrors: Boolean = ConfigDefaults.DefaultNoStreamErrors,
                    parseAndTypeCheckMode: TaskManagerMode = ConfigDefaults.DefaultParseAndTypeCheckMode,
                    // when enabled, all quantifiers without triggers are rejected
                    requireTriggers: Boolean = ConfigDefaults.DefaultRequireTriggers,
                    disableSetAxiomatization: Boolean = ConfigDefaults.DefaultDisableSetAxiomatization,
-                   disableCheckTerminationPureFns: Boolean = ConfigDefaults.DefaultDisableCheckTerminationPureFns,
                    unsafeWildcardOptimization: Boolean = ConfigDefaults.DefaultUnsafeWildcardOptimization,
                    moreJoins: MoreJoins.Mode = ConfigDefaults.DefaultMoreJoins,
-                   respectFunctionPrePermAmounts: Boolean = ConfigDefaults.DefaultRespectFunctionPrePermAmounts,
                    enableExperimentalFriendClauses: Boolean = ConfigDefaults.DefaultEnableExperimentalFriendClauses,
                    assertTimeout: Option[Int] = ConfigDefaults.DefaultAssertTimeout,
 ) {
@@ -254,7 +226,7 @@ case class Config(
     * Keeps packageInfoInputMap, reporter, and taskName from this Config.
     * Uses same merge semantics as the old merge method:
     * - includeDirs: concatenate and deduplicate
-    * - backend/hyperMode: must match if both defined
+    * - backend: must match if both defined
     * - packageTimeout/logLevel: take minimum
     * - Boolean OR fields: use OR
     * - Others: this Config takes precedence */
@@ -284,21 +256,14 @@ case class Config(
       conditionalizePermissions = conditionalizePermissions || input.conditionalizePermissions.value.contains(true),
       z3APIMode = z3APIMode || input.z3APIMode.value.contains(true),
       disableNL = disableNL || input.disableNL.value.contains(true),
-      hyperMode = (hyperMode, input.hyperMode.value) match {
-        case (l, None) => l
-        case (None, r) => r
-        case (l, r) if l == r => l
-        case (Some(l), Some(r)) => Violation.violation(s"Unable to merge differing hyper modes from in-file configuration options, got $l and $r")
-      },
+      hyperMode = hyperMode || input.hyperMode.value.contains(true),
       enableExperimentalHyperFeatures = enableExperimentalHyperFeatures || input.enableExperimentalHyperFeatures.value.contains(true),
       shouldVerify = shouldVerify && !input.noVerify.value.contains(true),
       noStreamErrors = noStreamErrors || input.noStreamErrors.value.contains(true),
       requireTriggers = requireTriggers || input.requireTriggers.value.contains(true),
       disableSetAxiomatization = disableSetAxiomatization || input.disableSetAxiomatization.value.contains(true),
-      disableCheckTerminationPureFns = disableCheckTerminationPureFns || input.disableCheckTerminationPureFns.value.contains(true),
       unsafeWildcardOptimization = unsafeWildcardOptimization || input.unsafeWildcardOptimization.value.contains(true),
       moreJoins = input.moreJoins.value.map(mj => MoreJoins.merge(moreJoins, mj)) getOrElse moreJoins,
-      respectFunctionPrePermAmounts = respectFunctionPrePermAmounts || input.respectFunctionPrePermAmounts.value.contains(true),
       enableExperimentalFriendClauses = enableExperimentalFriendClauses || input.enableExperimentalFriendClauses.value.contains(true),
       assertTimeout = (assertTimeout, input.assertTimeout.value) match {
         case (Some(l), Some(r)) => Some(math.min(l, r))
@@ -308,7 +273,6 @@ case class Config(
   }
 
   val backendOrDefault: ViperBackend = backend getOrElse ConfigDefaults.DefaultBackend
-  val hyperModeOrDefault: Hyper.Mode = hyperMode getOrElse ConfigDefaults.DefaultHyperMode
 
   lazy val typeBounds: TypeBounds =
     if (int32bit) {
@@ -341,14 +305,12 @@ case class Config(
       "z3APIMode" -> z3APIMode,
       "disableNL" -> disableNL,
       "mceMode" -> mceMode.value,
-      "hyperMode" -> hyperModeOrDefault,
+      "hyperMode" -> hyperMode,
       "enableExperimentalHyperFeatures" -> enableExperimentalHyperFeatures,
       "requireTriggers" -> requireTriggers,
       "moreJoins" -> moreJoins.value,
       "disableSetAxiomatization" -> disableSetAxiomatization,
-      "disableCheckTerminationPureFns" -> disableCheckTerminationPureFns,
       "unsafeWildcardOptimization" -> unsafeWildcardOptimization,
-      "respectFunctionPrePermAmounts" -> respectFunctionPrePermAmounts,
       "enableExperimentalFriendClauses" -> enableExperimentalFriendClauses,
       "assertTimeout" -> assertTimeout.map(_.toString).getOrElse("(none)"),
       "noStreamErrors" -> noStreamErrors,
@@ -371,6 +333,7 @@ object Config {
   require(header.matches(prettyPrintedHeader))
   def sourceHasHeader(s: Source): Boolean = header.findFirstIn(s.content).nonEmpty
 
+  val hyperModeOptionName = "hyperMode"
   val enableExperimentalHyperFeaturesOptionName = "enableExperimentalHyperFeatures"
 
   /** Options that must not appear in the `other` field of a JSON config because their paths
@@ -418,17 +381,15 @@ case class BaseConfig(gobraDirectory: Option[Path] = ConfigDefaults.DefaultGobra
                       z3APIMode: Boolean = ConfigDefaults.DefaultZ3APIMode,
                       disableNL: Boolean = ConfigDefaults.DefaultDisableNL,
                       mceMode: MCE.Mode = ConfigDefaults.DefaultMCEMode,
-                      hyperMode: Option[Hyper.Mode] = None,
+                      hyperMode: Boolean = ConfigDefaults.DefaultHyperMode,
                       enableExperimentalHyperFeatures: Boolean = ConfigDefaults.DefaultEnableExperimentalHyperFeatures,
                       noVerify: Boolean = ConfigDefaults.DefaultNoVerify,
                       noStreamErrors: Boolean = ConfigDefaults.DefaultNoStreamErrors,
                       parseAndTypeCheckMode: TaskManagerMode = ConfigDefaults.DefaultParseAndTypeCheckMode,
                       requireTriggers: Boolean = ConfigDefaults.DefaultRequireTriggers,
                       disableSetAxiomatization: Boolean = ConfigDefaults.DefaultDisableSetAxiomatization,
-                      disableCheckTerminationPureFns: Boolean = ConfigDefaults.DefaultDisableCheckTerminationPureFns,
                       unsafeWildcardOptimization: Boolean = ConfigDefaults.DefaultUnsafeWildcardOptimization,
                       moreJoins: MoreJoins.Mode = ConfigDefaults.DefaultMoreJoins,
-                      respectFunctionPrePermAmounts: Boolean = ConfigDefaults.DefaultRespectFunctionPrePermAmounts,
                       enableExperimentalFriendClauses: Boolean = ConfigDefaults.DefaultEnableExperimentalFriendClauses,
                       assertTimeout: Option[Int] = ConfigDefaults.DefaultAssertTimeout,
                      ) {
@@ -504,13 +465,11 @@ case class InputConfig(
   unsafeWildcardOptimization: InputConfigOption[Boolean] = InputConfigOption("unsafeWildcardOptimization", None),
   moreJoins: InputConfigOption[MoreJoins.Mode] = InputConfigOption("moreJoins", None),
   mceMode: InputConfigOption[MCE.Mode] = InputConfigOption("mceMode", None),
-  respectFunctionPrePermAmounts: InputConfigOption[Boolean] = InputConfigOption("respectFunctionPrePermAmounts", None),
-  hyperMode: InputConfigOption[Hyper.Mode] = InputConfigOption("hyperMode", None),
+  hyperMode: InputConfigOption[Boolean] = InputConfigOption(Config.hyperModeOptionName, None),
   enableExperimentalHyperFeatures: InputConfigOption[Boolean] = InputConfigOption(Config.enableExperimentalHyperFeaturesOptionName, None),
   requireTriggers: InputConfigOption[Boolean] = InputConfigOption("requireTriggers", None),
   noVerify: InputConfigOption[Boolean] = InputConfigOption("noVerify", None),
   noStreamErrors: InputConfigOption[Boolean] = InputConfigOption("noStreamErrors", None),
-  disableCheckTerminationPureFns: InputConfigOption[Boolean] = InputConfigOption("disableCheckTerminationPureFns", None),
   parseAndTypeCheckMode: InputConfigOption[TaskManagerMode] = InputConfigOption("parseAndTypeCheckMode", None),
   disableSetAxiomatization: InputConfigOption[Boolean] = InputConfigOption("disableSetAxiomatization", None),
   enableExperimentalFriendClauses: InputConfigOption[Boolean] = InputConfigOption("enableExperimentalFriendClauses", None),
@@ -566,13 +525,11 @@ case class InputConfig(
     unsafeWildcardOptimization = unsafeWildcardOptimization orElse other.unsafeWildcardOptimization,
     moreJoins = moreJoins orElse other.moreJoins,
     mceMode = mceMode orElse other.mceMode,
-    respectFunctionPrePermAmounts = respectFunctionPrePermAmounts orElse other.respectFunctionPrePermAmounts,
     hyperMode = hyperMode orElse other.hyperMode,
     enableExperimentalHyperFeatures = enableExperimentalHyperFeatures orElse other.enableExperimentalHyperFeatures,
     requireTriggers = requireTriggers orElse other.requireTriggers,
     noVerify = noVerify orElse other.noVerify,
     noStreamErrors = noStreamErrors orElse other.noStreamErrors,
-    disableCheckTerminationPureFns = disableCheckTerminationPureFns orElse other.disableCheckTerminationPureFns,
     parseAndTypeCheckMode = parseAndTypeCheckMode orElse other.parseAndTypeCheckMode,
     disableSetAxiomatization = disableSetAxiomatization orElse other.disableSetAxiomatization,
     enableExperimentalFriendClauses = enableExperimentalFriendClauses orElse other.enableExperimentalFriendClauses,
@@ -582,10 +539,10 @@ case class InputConfig(
   /** Merges this config with another, combining values according to Config.merge semantics.
     * This config takes precedence for most fields, but some fields have special merge behavior:
     * - List fields (include, input, cutInputWithIdxs, directory): concatenate and deduplicate
-    * - backend, hyperMode: must match if both defined
+    * - backend: must match if both defined
     * - packageTimeout, assertTimeout: takes minimum
     * - logLevel: takes minimum (more verbose)
-    * - noVerify, noStreamErrors, respectFunctionPrePermAmounts, enableExperimentalFriendClauses: OR
+    * - noVerify, noStreamErrors, enableExperimentalFriendClauses: OR
     * - moreJoins: uses MoreJoins.merge */
   def merge(other: InputConfig): InputConfig = {
     // Helper to merge list options by concatenating and deduplicating
@@ -669,13 +626,11 @@ case class InputConfig(
         case (None, r) => r
       }),
       mceMode = mceMode orElse other.mceMode,
-      respectFunctionPrePermAmounts = mergeOr(respectFunctionPrePermAmounts, other.respectFunctionPrePermAmounts),
-      hyperMode = mergeMustMatch(hyperMode, other.hyperMode, "hyper modes"),
+      hyperMode = mergeOr(hyperMode, other.hyperMode),
       enableExperimentalHyperFeatures = enableExperimentalHyperFeatures orElse other.enableExperimentalHyperFeatures,
       requireTriggers = requireTriggers orElse other.requireTriggers,
       noVerify = mergeOr(noVerify, other.noVerify),
       noStreamErrors = mergeOr(noStreamErrors, other.noStreamErrors),
-      disableCheckTerminationPureFns = disableCheckTerminationPureFns orElse other.disableCheckTerminationPureFns,
       parseAndTypeCheckMode = parseAndTypeCheckMode orElse other.parseAndTypeCheckMode,
       disableSetAxiomatization = disableSetAxiomatization orElse other.disableSetAxiomatization,
       enableExperimentalFriendClauses = mergeOr(enableExperimentalFriendClauses, other.enableExperimentalFriendClauses),
@@ -711,10 +666,12 @@ case class InputConfig(
       } else {
         // either `input`, `directory`, `recursive` or `configFile` must be provided but not more than one.
         // this also checks that at least one file or directory is provided in the case of `input` and `directory`.
-        requireOne(input, directory, recursive, configFile)
-        nonEmptyIfDefined(input)
-        nonEmptyIfDefined(directory)
-        nonFalseIfDefined(recursive)
+        validateConditions(
+          requireOne(input, directory, recursive, configFile),
+          nonEmptyIfDefined(input),
+          nonEmptyIfDefined(directory),
+          nonFalseIfDefined(recursive),
+        )
       },
       // `inclPackages` and `exclPackages` only make sense when `recursive` is specified, `projectRoot` can only be used in `directory` or `recursive` mode.
       // Thus, we restrict their use:
@@ -978,17 +935,15 @@ case class InputConfig(
     z3APIMode = z3APIMode.value.getOrElse(ConfigDefaults.DefaultZ3APIMode),
     disableNL = disableNL.value.getOrElse(ConfigDefaults.DefaultDisableNL),
     mceMode = mceMode.value.getOrElse(ConfigDefaults.DefaultMCEMode),
-    hyperMode = hyperMode.value,
+    hyperMode = hyperMode.value.getOrElse(ConfigDefaults.DefaultHyperMode),
     enableExperimentalHyperFeatures = enableExperimentalHyperFeatures.value.getOrElse(false),
     noVerify = noVerify.value.getOrElse(false),
     noStreamErrors = noStreamErrors.value.getOrElse(false),
     parseAndTypeCheckMode = parseAndTypeCheckMode.value.getOrElse(ConfigDefaults.DefaultParseAndTypeCheckMode),
     requireTriggers = requireTriggers.value.getOrElse(ConfigDefaults.DefaultRequireTriggers),
     disableSetAxiomatization = disableSetAxiomatization.value.getOrElse(ConfigDefaults.DefaultDisableSetAxiomatization),
-    disableCheckTerminationPureFns = disableCheckTerminationPureFns.value.getOrElse(ConfigDefaults.DefaultDisableCheckTerminationPureFns),
     unsafeWildcardOptimization = unsafeWildcardOptimization.value.getOrElse(ConfigDefaults.DefaultUnsafeWildcardOptimization),
     moreJoins = moreJoins.value.getOrElse(ConfigDefaults.DefaultMoreJoins),
-    respectFunctionPrePermAmounts = respectFunctionPrePermAmounts.value.getOrElse(false),
     enableExperimentalFriendClauses = enableExperimentalFriendClauses.value.getOrElse(false),
     assertTimeout = assertTimeout.value,
   )
@@ -1111,10 +1066,8 @@ trait RawConfig {
     parseAndTypeCheckMode = baseConfig.parseAndTypeCheckMode,
     requireTriggers = baseConfig.requireTriggers,
     disableSetAxiomatization = baseConfig.disableSetAxiomatization,
-    disableCheckTerminationPureFns = baseConfig.disableCheckTerminationPureFns,
     unsafeWildcardOptimization = baseConfig.unsafeWildcardOptimization,
     moreJoins = baseConfig.moreJoins,
-    respectFunctionPrePermAmounts = baseConfig.respectFunctionPrePermAmounts,
     enableExperimentalFriendClauses = baseConfig.enableExperimentalFriendClauses,
     assertTimeout = baseConfig.assertTimeout,
   )
@@ -1673,23 +1626,12 @@ class ScallopGobraConfig(arguments: Seq[String], isInputOptional: Boolean = fals
     ).map(MCEConverter.convert)
   }
 
-  val respectFunctionPrePermAmounts: ScallopOption[Boolean] = toggle(
-    name = "respectFunctionPrePermAmounts",
-    descrYes = s"Respects precise permission amounts in pure function preconditions instead of only checking read access, as done in older versions of Gobra." +
-      "This option should be used for verifying legacy projects written with the old interpretation of fractional permissions." +
-      "New projects are encouraged to not use this option.",
-    descrNo = s"Use the default interpretation for fractional permissions in pure function preconditions.",
-    default = Some(ConfigDefaults.DefaultRespectFunctionPrePermAmounts),
+  val hyperMode: ScallopOption[Boolean] = opt[Boolean](
+    name = Config.hyperModeOptionName,
+    descr = "Enables the verification of hyper properties (e.g., non-interference), with support for non-low control flow.",
+    default = Some(ConfigDefaults.DefaultHyperMode),
     noshort = true,
   )
-
-  val hyperMode: ScallopOption[Hyper.Mode] = choice(
-    name = "hyperMode",
-    choices = Hyper.values.map(_.name),
-    descr = s"Specifies whether hyper properties should be verified while enforcing low control flow (${Hyper.Enabled.name}), with support for non-low control flow (${Hyper.EnabledExtended.name}), not verified (${Hyper.Disabled.name}), or whether the major checks should be skipped (${Hyper.NoMajor.name}).",
-    default = None,
-    noshort = true
-  ).map { Hyper.withName(_).get }
 
   val enableExperimentalHyperFeatures: ScallopOption[Boolean] = opt[Boolean](
     name = Config.enableExperimentalHyperFeaturesOptionName,
@@ -1716,13 +1658,6 @@ class ScallopGobraConfig(arguments: Seq[String], isInputOptional: Boolean = fals
     name = "noStreamErrors",
     descr = s"Do not stream errors produced by ${GoVerifier.name} but instead print them all organized by package in the end.",
     default = Some(ConfigDefaults.DefaultNoStreamErrors),
-    noshort = true,
-  )
-
-  val disableCheckTerminationPureFns: ScallopOption[Boolean] = opt[Boolean](
-    name = "disablePureFunctsTerminationRequirement",
-    descr = "Do not enforce that all pure functions must have termination measures",
-    default = Some(ConfigDefaults.DefaultDisableCheckTerminationPureFns),
     noshort = true,
   )
 
@@ -1807,13 +1742,11 @@ class ScallopGobraConfig(arguments: Seq[String], isInputOptional: Boolean = fals
     unsafeWildcardOptimization = toInputConfigOption(unsafeWildcardOptimization),
     moreJoins = toInputConfigOption(moreJoins),
     mceMode = toInputConfigOption(mceMode),
-    respectFunctionPrePermAmounts = toInputConfigOption(respectFunctionPrePermAmounts),
     hyperMode = toInputConfigOption(hyperMode),
     enableExperimentalHyperFeatures = toInputConfigOption(enableExperimentalHyperFeatures),
     requireTriggers = toInputConfigOption(requireTriggers),
     noVerify = toInputConfigOption(noVerify),
     noStreamErrors = toInputConfigOption(noStreamErrors),
-    disableCheckTerminationPureFns = toInputConfigOption(disableCheckTerminationPureFns),
     parseAndTypeCheckMode = toInputConfigOption(parseAndTypeCheckMode),
     disableSetAxiomatization = toInputConfigOption(disableSetAxiomatization),
     enableExperimentalFriendClauses = toInputConfigOption(enableExperimentalFriendClauses),

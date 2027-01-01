@@ -32,10 +32,10 @@ pred (r *Registry) Inv() {
 
 // (1) The level of the registry: the levels of all stored constructors.
 ghost
-requires acc(r.Inv(), _)
+requires r.Inv()
 decreases
 pure func (r *Registry) Level() level {
-	return unfolding acc(r.Inv(), _) in levelOf(r.scion) + levelOf(r.onehop)
+	return unfolding r.Inv() in levelOf(r.scion) + levelOf(r.onehop)
 }
 
 // (2) NewPath's level includes the registry's level, so it may call the constructors.
@@ -65,10 +65,10 @@ pred (l *Layer) Mem() {
 }
 
 ghost
-requires acc(l.Mem(), _)
+requires l.Mem()
 decreases
 pure func (l *Layer) RegLevel() level {
-	return unfolding acc(l.Mem(), _) in l.reg.Level()
+	return unfolding l.Mem() in l.reg.Level()
 }
 
 // (4) Members that call the stored path include the registry's level in their own.

@@ -3,7 +3,7 @@
 
 package relfail02
 
-// ##(--hyperMode extended --enableExperimentalHyperFeatures)
+// ##(--hyperMode --enableExperimentalHyperFeatures)
 
 // tests that the literal `i` in `rel(_, i)` must be within range
 

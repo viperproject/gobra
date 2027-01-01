@@ -3,7 +3,7 @@
 
 package issue000850
 
-// ##(--hyperMode on)
+// ##(--hyperMode)
 
 ensures low(x) == low(res)
 func test(x int) (res int) {

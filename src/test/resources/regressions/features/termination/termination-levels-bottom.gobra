@@ -51,7 +51,7 @@ func (err wrapError) Duplicate() {
 
 // Members of the bottom stratum can be called from anywhere.
 ghost
-requires e != nil && acc(e.ErrorMem(), _)
+requires e != nil && e.ErrorMem()
 decreases
 pure func duplicable(e error) bool {
 	return e.IsDuplicableMem()
@@ -91,7 +91,7 @@ func (e plainError) Error() string
 
 ghost
 //:: ExpectedOutput(generated_implementation_proof:pure_function_termination_error)
-requires acc(e.ErrorMem(), _)
+requires e.ErrorMem()
 decreases
 pure func (e plainError) IsDuplicableMem() bool { return true }
 

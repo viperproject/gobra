@@ -283,7 +283,7 @@ type Func interface {
 	pred Mem()
 
 	ghost
-	requires acc(Mem(), _)
+	requires Mem()
 	decreases Mem()
 	pure TerminationLevel() level
 
@@ -297,10 +297,10 @@ type Plus1 struct{ f Func }
 pred (p Plus1) Mem() { p.f != nil && p.f.Mem() }
 
 ghost
-requires acc(p.Mem(), _)
+requires p.Mem()
 decreases p.Mem()
 pure func (p Plus1) TerminationLevel() level {
-	return unfolding acc(p.Mem(), _) in levelOf(p.f)   // Plus1 calls p.f
+	return unfolding p.Mem() in levelOf(p.f)   // Plus1 calls p.f
 }
 
 // Apply runs at {Plus1.Apply} + levelOf(p.f); the call p.f.Apply(x) is at levelOf(p.f).    ✓

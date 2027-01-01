@@ -21,7 +21,7 @@ type error interface {
 	// types are unknown, and terminate because ErrorMem() decreases. Their implementations
 	// may only call members of the bottom stratum.
 	ghost
-	requires  acc(ErrorMem(), _)
+	requires  ErrorMem()
 	decreases bottomLevel(), ErrorMem()
 	pure IsDuplicableMem() bool
 

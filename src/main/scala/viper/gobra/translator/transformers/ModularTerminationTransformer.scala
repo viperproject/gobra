@@ -47,9 +47,7 @@ class ModularTerminationTransformer extends ViperTransformer {
 
 object ModularTerminationTransformer {
   /**
-    * Part of the names of the methods that check the termination of functions. The checks are not relational, which
-    * is why hyper-property verification only considers one execution of these methods (see
-    * [[viper.gobra.translator.transformers.hyper.SIFLowGuardTransformerImpl]]).
+    * Part of the names of the methods that check the termination of functions.
     */
   val checkMethodMarker: String = "termination_levels"
 

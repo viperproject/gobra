@@ -207,6 +207,7 @@ protected class ClosureSpecsEncoder {
     * function closureGet$[fName](captvar1_0: Type0, captvar2_0: Type0, captvar1_1: Type1, ...): Closure
     *   ensures [result implements fName]
     *   for X-th captured variable of T-th type: ensures captVarXClosure_T(result) == captvarX_T(result)
+    *   decreases _ // getting the closure always terminates
     * */
   private def closureGetter(func: in.FunctionMemberOrLitProxy)(ctx: Context): MemberWriter[vpr.Member] = {
     val proxy = closureGetterFunctionProxy(func)
@@ -221,7 +222,8 @@ protected class ClosureSpecsEncoder {
     val level = Option.when(member.terminationMeasures.nonEmpty)(
       in.ExprAssertion(in.EqCmp(in.LevelOf(result)(info), in.LevelAtom(ownAtom(func))(info))(info))(info)
     )
-    val getter = in.PureFunction(proxy, args, Vector(result), Vector.empty, (Vector(satisfiesSpec) ++ captAssertions :+ notNil) ++ level, Vector.empty, Vector.empty, None, false)(member.info)
+    val terminates = in.NonItfMethodWildcardMeasure(None)(info)
+    val getter = in.PureFunction(proxy, args, Vector(result), Vector.empty, (Vector(satisfiesSpec) ++ captAssertions :+ notNil) ++ level, Vector(terminates), Vector.empty, None, false)(member.info)
     ctx.defaultEncoding.pureFunction(getter)(ctx)
   }
 

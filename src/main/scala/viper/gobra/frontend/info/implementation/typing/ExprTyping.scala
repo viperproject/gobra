@@ -153,9 +153,7 @@ trait ExprTyping extends BaseTyping { this: TypeInfoImpl =>
         case Some(p: ap.Predicate) => FunctionT(p.symb.args map p.symb.context.typ, AssertionT)
         case Some(p: ap.DomainFunction) => FunctionT(p.symb.args map p.symb.context.typ, p.symb.context.typ(p.symb.result))
 
-        case Some(p: ap.AdtClause) =>
-          val fields = p.symb.fields.map(f => f.id.name -> p.symb.context.symbType(f.typ))
-          AdtClauseT(p.symb.getName, fields, p.symb.decl, p.symb.typeDecl, p.symb.context)
+        case Some(p: ap.AdtClause) => p.symb.context.adtClauseSymbType(p.symb.decl)
 
         case Some(p: ap.AdtField) =>
           p.symb match {
@@ -250,7 +248,8 @@ trait ExprTyping extends BaseTyping { this: TypeInfoImpl =>
       capturedLocalVariables(f.decl).flatMap(v => addressable.errors(enclosingExpr(v).get)(v)) ++
         wellDefVariadicArgs(f.args) ++
         f.id.fold(noMessages)(id => wellDefID(id).out) ++
-        error(f, "Opaque function literals are not yet supported.", f.spec.isOpaque)
+        error(f, "Opaque function literals are not yet supported.", f.spec.isOpaque) ++
+        wellDefIfPureClosure(f)
 
     case n: PInvoke =>
       val mayInit = isEnclosingMayInit(n)
@@ -951,7 +950,7 @@ trait ExprTyping extends BaseTyping { this: TypeInfoImpl =>
     expr match {
       case tree.parent(p) => p match {
         case PShortVarDecl(rights, lefts, _) =>
-          val index = rights.indexOf(expr)
+          val index = rights.indexWhere(_ eq expr)
           val iden = lefts(index)
           val isDeclaration = iden == PWildcard() || isDef(lefts(index).asInstanceOf[PIdnUnk])
           // if the var is already defined and has a non-interface type T, expr must be of type T. Otherwise,
@@ -966,7 +965,7 @@ trait ExprTyping extends BaseTyping { this: TypeInfoImpl =>
         case PAssignmentWithOp(_, _, pAssignee) => Some(exprType(pAssignee))
 
         case PAssignment(rights, lefts) =>
-          val index = rights.indexOf(expr)
+          val index = rights.indexWhere(_ eq expr)
           lefts(index) match {
             case PBlankIdentifier() =>
               // if no type is specified, integer constants have the default type
@@ -984,7 +983,7 @@ trait ExprTyping extends BaseTyping { this: TypeInfoImpl =>
         case _: PMake => Some(INT_TYPE)
 
         case r: PReturn =>
-          val index = r.exps.indexOf(expr)
+          val index = r.exps.indexWhere(_ eq expr)
           val returns = returnParamsAndTypes(r)
           if (returns.size <= index) None else Some(returns(index)._1)
 

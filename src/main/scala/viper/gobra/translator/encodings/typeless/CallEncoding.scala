@@ -62,6 +62,9 @@ class CallEncoding extends Encoding {
         assignToTargets = vpr.Seqn(backAssignments, Seq())(pos, info, errT)
       } yield assignToTargets
 
+    case x: in.PureCallStmt =>
+      ctx.statement(in.SingleAss(in.Assignee.Var(x.target), x.call)(x.info))
+
     case x@in.MethodCall(targets, recv, meth, args) =>
       val (pos, info, errT) = x.vprMeta
       for {

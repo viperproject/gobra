@@ -1,0 +1,73 @@
+// Any copyright is dedicated to the Public Domain.
+// http://creativecommons.org/publicdomain/zero/1.0/
+
+package pkg
+
+// deferring calls that return values
+
+requires acc(p)
+ensures acc(p) && *p == old(*p) + 1
+func inc(p *int) (res int) {
+  *p = *p + 1
+  return *p
+}
+
+requires acc(p)
+ensures acc(p) && *p == old(*p) * 2
+func double(p *int) (res int, ok bool) {
+  *p = *p * 2
+  return *p, true
+}
+
+requires acc(p) && *p == 0
+ensures acc(p) && *p == 1
+func nestedBlock(p *int) {
+  {
+    x := 1
+    defer inc(p)
+  }
+}
+
+requires acc(p) && *p == 1
+ensures acc(p) && *p == (b ? 3 : 2)
+ensures r == 7
+func conditional(p *int, b bool) (r int) {
+  defer inc(p)
+  if b {
+    defer double(p)
+    return 7
+  }
+  defer inc(p)
+  *p = 0
+  return 7
+}
+
+requires acc(p) && *p == 1
+ensures acc(p) && *p == 4
+func order(p *int) {
+  defer double(p)
+  defer inc(p)
+}
+
+requires acc(p) && *p == 0
+ensures acc(p) && *p == (n == 1 ? 1 : 0)
+func inSwitch(p *int, n int) {
+  switch n {
+    case 1: defer inc(p)
+    default:
+  }
+}
+
+func closure() {
+  defer func g() (r int) { return 1 }() as g
+}
+
+requires acc(p) && *p == 0
+ensures acc(p)
+//:: ExpectedOutput(postcondition_error:assertion_error)
+ensures *p == 1
+func wrong(p *int, b bool) {
+  if b {
+    defer inc(p)
+  }
+}

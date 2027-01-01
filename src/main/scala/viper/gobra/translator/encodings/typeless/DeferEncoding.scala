@@ -42,7 +42,9 @@ class DeferEncoding extends Encoding {
     *      var active = false
     *      var temp1, ..., tempN
     *      body
-    *      if (active) { C(temp1, ..., tempN) }
+    *      if (active) { var res1, ..., resM; C(temp1, ..., tempN) }
+    *
+    * where `res1, ..., resM` are the (discarded) results of `C`.
     *
     * */
   override def statement(ctx: Context): in.Stmt ==> CodeWriter[vpr.Stmt] = {
@@ -57,7 +59,22 @@ class DeferEncoding extends Encoding {
       val vprVars = vars map ctx.variable // temporary variables
       val activationVar = vpr.LocalVarDecl(s"${name}_activation", vpr.Bool)(pos, info, errT) // activation variable
 
-      val w = ml.block(ctx.statement(appliedCore))
+      // The results of the call are discarded. They are declared here because the call is not executed at the position of
+      // the defer statement, but at the end of the enclosing method body.
+      val results = appliedCore match {
+        case s: in.FunctionCall => s.targets
+        case s: in.MethodCall => s.targets
+        case s: in.ClosureCall => s.targets
+        case s: in.PureCallStmt => Vector(s.target)
+        case _: in.Fold | _: in.Unfold | _: in.PredExprFold | _: in.PredExprUnfold => Vector.empty
+      }
+
+      val w = ml.block(
+        for {
+          _ <- local(results map ctx.variable: _*)
+          call <- ctx.statement(appliedCore)
+        } yield call
+      )
 
       for {
         _ <- sequence((vprVars zip args) map { case (l, r) =>

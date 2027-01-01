@@ -337,6 +337,8 @@ class DefaultPrettyPrinter extends PrettyPrinter with kiama.output.PrettyPrinter
     case GoClosureCall(closure, args, spec) =>
       "go" <+> showExpr(closure) <> parens(showExprList(args)) <+> "as" <+> showClosureSpec(spec)
 
+    case PureCallStmt(target, call) => showVar(target) <+> "=" <+> showExpr(call)
+
     case s: Defer => "defer" <+> showStmt(s.stmt)
 
     case Return() => "return"
@@ -802,6 +804,8 @@ class ShortPrettyPrinter extends DefaultPrettyPrinter {
 
     case GoClosureCall(closure, args, spec) =>
       "go" <+> showExpr(closure) <> parens(showExprList(args)) <+> "as" <+> showClosureSpec(spec)
+
+    case PureCallStmt(target, call) => showVar(target) <+> "=" <+> showExpr(call)
 
     case s: Defer => "defer" <+> showStmt(s.stmt)
 

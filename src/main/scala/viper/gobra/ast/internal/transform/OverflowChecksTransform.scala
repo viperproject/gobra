@@ -117,6 +117,8 @@ object OverflowChecksTransform extends InternalTransform {
 
     case d@Defer(FunctionCall(_, _, args)) => Seqn(genOverflowChecksExprs(args) :+ d)(d.info)
     case d@Defer(MethodCall(_, recv, _, args)) => Seqn(genOverflowChecksExprs(recv +: args) :+ d)(d.info)
+    case d@Defer(PureCallStmt(_, PureFunctionCall(_, args, _, _))) => Seqn(genOverflowChecksExprs(args) :+ d)(d.info)
+    case d@Defer(PureCallStmt(_, PureMethodCall(recv, _, args, _, _))) => Seqn(genOverflowChecksExprs(recv +: args) :+ d)(d.info)
     case d@Defer(_: Fold | _: Unfold | _: PredExprFold | _: PredExprUnfold) => d
 
     case m@Send(_, expr, _, _, _) =>

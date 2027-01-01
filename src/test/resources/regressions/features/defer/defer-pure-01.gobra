@@ -1,0 +1,90 @@
+// Any copyright is dedicated to the Public Domain.
+// http://creativecommons.org/publicdomain/zero/1.0/
+
+package pkg
+
+// deferring calls of pure functions, methods, and closures
+
+requires x > 0
+decreases
+pure func positive(x int) int {
+  return x
+}
+
+type T struct {
+  x int
+}
+
+requires t.x > 0
+decreases
+pure func (t T) value() int {
+  return t.x
+}
+
+type I interface {
+  requires n > 0
+  decreases
+  pure m(n int) bool
+}
+
+requires acc(p)
+decreases
+pure func read(p *int) int {
+  return *p
+}
+
+requires i != nil
+ensures r == 5
+func calls(i I, t T, b bool) (r int) {
+  defer positive(1)
+  if t.x > 0 {
+    defer t.value()
+  }
+  if b {
+    defer i.m(2)
+  }
+  return 5
+}
+
+func closure() {
+  c := decreases
+    pure func g(n int) int { return n }
+  defer c(1) as g
+}
+
+// arguments are evaluated when the defer statement is executed
+func argsEvaluatedEarly() {
+  x := 1
+  defer positive(x)
+  x = 0
+}
+
+func precondition(b bool) {
+  if b {
+    //:: ExpectedOutput(precondition_error:assertion_error)
+    defer positive(0)
+  }
+}
+
+func methodPrecondition(t T) {
+  //:: ExpectedOutput(precondition_error:assertion_error)
+  defer t.value()
+}
+
+pred P(p *int) { acc(p) }
+
+// the precondition is checked when the call is executed
+requires acc(p)
+ensures P(p)
+func lostPermission(p *int) {
+  //:: ExpectedOutput(precondition_error:permission_error)
+  defer read(p)
+  fold P(p)
+}
+
+requires P(p)
+ensures acc(p)
+func gainedPermission(p *int) {
+  defer read(p)
+  unfold P(p)
+}

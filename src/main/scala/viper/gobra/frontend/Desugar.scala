@@ -1878,6 +1878,9 @@ object Desugar extends LazyLogging {
                   case Some(p: ap.FunctionLikeCall) =>
                     functionLikeCallDAux(ctx, info)(p, inv)(src) map {
                       case Left((_, call: in.Deferrable)) => in.Defer(call)(src)
+                      case Right(call: in.PureCall) =>
+                        val target = freshExclusiveVar(call.typ.withAddressability(Addressability.exclusiveVariable), stmt, info)(src)
+                        in.Defer(in.PureCallStmt(target, call)(src))(src)
                       case _ => unexpectedExprError(exp)
                     }
                   case _ => unexpectedExprError(exp)

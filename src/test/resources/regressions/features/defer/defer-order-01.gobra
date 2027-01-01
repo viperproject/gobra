@@ -1,0 +1,61 @@
+// Any copyright is dedicated to the Public Domain.
+// http://creativecommons.org/publicdomain/zero/1.0/
+
+package pkg
+
+// deferred calls are executed in reverse program order, independently of how the defer statements are laid out
+
+requires acc(p)
+ensures acc(p) && *p == old(*p) + 1
+func inc(p *int) {
+  *p = *p + 1
+}
+
+requires acc(p)
+ensures acc(p) && *p == old(*p) * 2
+func double(p *int) {
+  *p = *p * 2
+}
+
+requires acc(p) && *p == 1
+ensures acc(p) && *p == 4
+func sameLine(p *int) { defer double(p); defer inc(p) }
+
+requires acc(p) && *p == 1
+ensures acc(p)
+//:: ExpectedOutput(postcondition_error:assertion_error)
+ensures *p == 3
+func sameLineWrongOrder(p *int) { defer double(p); defer inc(p) }
+
+requires acc(p) && *p == 1
+ensures acc(p) && *p == 5
+func several(p *int) { defer inc(p); defer double(p); *p = 1; defer double(p); defer inc(p); *p = 0 }
+
+requires acc(p) && *p == 1
+ensures acc(p) && *p == (b ? 6 : 4)
+func nestedBlocks(p *int, b bool) { defer double(p); { if b { defer inc(p) }; { defer inc(p) } } }
+
+requires acc(p) && *p == 1
+ensures acc(p) && *p == (b ? 4 : 3)
+func branches(p *int, b bool) { if b { defer double(p); defer inc(p) } else { defer inc(p); defer double(p) } }
+
+requires acc(p) && *p == 1
+ensures acc(p) && *p == (n == 1 ? 6 : 4)
+func switchBetween(p *int, n int) { defer double(p); switch n { case 0: defer inc(p); *p = 1; case 1: defer inc(p); defer inc(p); default: defer inc(p) } }
+
+// a later defer statement that starts further left
+requires acc(p) && *p == 1
+ensures acc(p) && *p == 4
+func furtherLeft(p *int) {
+                    defer double(p)
+  defer inc(p)
+}
+
+// the defer statements of a closure belong to the body of the closure
+requires acc(p) && acc(q) && *p == 1 && *q == 1
+ensures acc(p) && acc(q) && *p == 4 && *q == 4
+func nestedClosure(p, q *int) {
+  defer double(p); defer requires acc(r) && *r == 1
+    ensures acc(r) && *r == 4
+    func g(r *int) { defer double(r); defer inc(r) }(q) as g; defer inc(p)
+}

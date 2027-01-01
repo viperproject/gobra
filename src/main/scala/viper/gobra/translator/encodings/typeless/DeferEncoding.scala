@@ -20,12 +20,20 @@ class DeferEncoding extends Encoding {
   import viper.gobra.translator.util.ViperWriter.CodeLevel._
   import viper.gobra.translator.util.ViperWriter.{MemberLevel => ml}
 
-  /** Used to collect info about defer statements that occur in a method body. */
+  /**
+    * Used to collect info about defer statements that occur in a method body.
+    * `index` reflects the program order: If a defer statement `d1` occurs before `d2` in the same method body, then `d1`
+    * has a smaller index than `d2`.
+    */
   case class Defer(
+                    index: Int,
                     activationVar: vpr.LocalVarDecl,
                     temporaryVars: Vector[vpr.LocalVarDecl],
                     stmt: MemberWriter[vpr.Stmt]
                   ) extends ViperWriter.CodeCollectible
+
+  /** The index of the next encoded defer statement. Statements are encoded in program order. */
+  private var nextIndex: Int = 0
 
   /**
     * For every defer, we generate an activation variable `active` and temporary variables `temp1, temp2, ...`
@@ -50,6 +58,9 @@ class DeferEncoding extends Encoding {
   override def statement(ctx: Context): in.Stmt ==> CodeWriter[vpr.Stmt] = {
     case n: in.Defer =>
       val (pos, info, errT) = n.vprMeta
+
+      val index = nextIndex
+      nextIndex += 1
 
       val name = ctx.freshNames.next()
       val args = Core.coreArgs(n.stmt)
@@ -81,7 +92,7 @@ class DeferEncoding extends Encoding {
           // temp1 = [e1]; ...; tempN = [eN]
           ctx.expression(r).flatMap(rv => bind(l.localVar, rv))
         })
-        _ <- collect(Defer(activationVar, vprVars, w))
+        _ <- collect(Defer(index, activationVar, vprVars, w))
         // active = true
       } yield vpr.LocalVarAssign(activationVar.localVar, vpr.BoolLit(b = true)(pos, info, errT))(pos, info, errT): vpr.Stmt
   }
@@ -90,10 +101,10 @@ class DeferEncoding extends Encoding {
     case _: in.MethodBodySeqn => w => {
       val defers = w.collect{ case x: Defer => x }
       // defers are executed in reverse program order. This is fine if we do not have gotos, or defers in loops.
-      def order(x: Defer): Int = -x.activationVar.pos.asInstanceOf[vpr.HasLineColumn].line
-      val sortedDefers = defers.sortBy(order)
+      // Note that neither the order in which defers are collected nor their lines determine the program order.
+      val sortedDefers = defers.sortBy(-_.index)
 
-      val defersExec = sortedDefers map { case Defer(active, temps, w) => (body: vpr.Stmt) =>
+      val defersExec = sortedDefers map { case Defer(_, active, temps, w) => (body: vpr.Stmt) =>
         // var active = false
         // var temp1, ..., tempN
         // body

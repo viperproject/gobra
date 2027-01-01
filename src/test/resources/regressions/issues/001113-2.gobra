@@ -1,0 +1,48 @@
+// Any copyright is dedicated to the Public Domain.
+// http://creativecommons.org/publicdomain/zero/1.0/
+
+package pkg
+
+// recursion that does not go through a precondition is allowed
+
+requires 0 <= n
+decreases n
+pure func even(n int) bool {
+  return n == 0 || odd(n - 1)
+}
+
+requires 0 <= n
+decreases n
+pure func odd(n int) bool {
+  return n != 0 && even(n - 1)
+}
+
+ghost
+requires 0 <= n
+ensures res
+decreases n
+pure func holds(n int) (res bool) {
+  return n == 0 || holds(n - 1)
+}
+
+// `holds` is recursive but does not depend on `caller`
+ghost
+requires 0 <= n && holds(n)
+ensures res == n
+decreases n
+pure func caller(n int) (res int) {
+  return n == 0 ? 0 : caller(n - 1) + 1
+}
+
+// calls in postconditions are not restricted
+ghost
+ensures res == (n <= 0 ? 0 : post(n - 1) + 1)
+decreases n
+pure func post(n int) (res int) {
+  return n <= 0 ? 0 : post(n - 1) + 1
+}
+
+func client() {
+  assert even(0)
+  assert caller(0) == 0
+}

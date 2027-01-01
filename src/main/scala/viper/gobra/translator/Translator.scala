@@ -14,6 +14,7 @@ import viper.gobra.reporting.{ConsistencyError, GeneratedViperMessage, Transform
 import viper.gobra.translator.context.DfltTranslatorConfig
 import viper.gobra.translator.encodings.programs.ProgramsImpl
 import viper.gobra.translator.transformers.{AssumeTransformer, TerminationDomainTransformer, ViperTransformer}
+import viper.gobra.translator.util.PreconditionRecursion
 import viper.gobra.util.Violation
 import viper.silver.ast.{AbstractSourcePosition, SourcePosition}
 import viper.silver.ast.pretty.FastPrettyPrinter
@@ -25,13 +26,22 @@ import viper.silver.{ast => vpr}
 object Translator {
 
   private def createConsistencyErrors(errs: Seq[AbstractError]): Vector[ConsistencyError] =
-    errs.map(err => {
-      val pos = err.pos match {
-        case sp: AbstractSourcePosition => Some(new SourcePosition(sp.file, sp.start, sp.end))
-        case _ => None
-      }
-      ConsistencyError(err.readableMessage, pos)
-    }).toVector
+    errs.map(err => ConsistencyError(err.readableMessage, sourcePosition(err.pos))).toVector
+
+  private def sourcePosition(pos: vpr.Position): Option[SourcePosition] = pos match {
+    case sp: AbstractSourcePosition => Some(new SourcePosition(sp.file, sp.start, sp.end))
+    case _ => None
+  }
+
+  /**
+    * Checks that no precondition of a pure function depends on the function itself. This is checked independently of
+    * `config.checkConsistency` because it is caused by the input program and not by Gobra's encoding.
+    */
+  private def checkPreconditionRecursion(task: BackendVerifier.Task): Either[Vector[VerifierError], BackendVerifier.Task] = {
+    val cycles = PreconditionRecursion.findCycles(task.program)
+    if (cycles.isEmpty) Right(task)
+    else Left(cycles.map(c => ConsistencyError(c.message, sourcePosition(c.call.pos))))
+  }
 
   /**
     * Checks that all triggers in `program` are valid.
@@ -70,16 +80,14 @@ object Translator {
     val transformedTask = transformers.foldLeft[Either[Vector[VerifierError], BackendVerifier.Task]](Right(task)) {
       case (Right(t), transformer) => transformer.transform(t).left.map(createConsistencyErrors)
       case (errs, _) => errs
-    }
+    }.flatMap(checkPreconditionRecursion)
 
     if (config.checkConsistency) {
-      transformedTask
-        .flatMap(task => {
-          val consistencyErrs = task.program.checkTransitively ++ checkTriggers(task.program)
-          if (consistencyErrs.isEmpty) Right(())
-          else Left(createConsistencyErrors(consistencyErrs))
-        })
-        .left.map(errs => Violation.violation(errs.toString))
+      // errors in `transformedTask` are reported to the user and do not indicate a bug in the encoding
+      transformedTask.foreach(task => {
+        val consistencyErrs = task.program.checkTransitively ++ checkTriggers(task.program)
+        if (consistencyErrs.nonEmpty) Violation.violation(createConsistencyErrors(consistencyErrs).toString)
+      })
     }
 
     val inputs = config.packageInfoInputMap(pkgInfo).map(_.name)

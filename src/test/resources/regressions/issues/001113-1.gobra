@@ -1,0 +1,51 @@
+// Any copyright is dedicated to the Public Domain.
+// http://creativecommons.org/publicdomain/zero/1.0/
+
+package pkg
+
+// preconditions that depend on the function itself are rejected
+
+//:: ExpectedOutput(consistency_error)
+requires mutualB()
+decreases
+pure func mutualA() bool { return true }
+
+//:: ExpectedOutput(consistency_error)
+requires mutualA()
+decreases
+pure func mutualB() bool { return true }
+
+//:: ExpectedOutput(consistency_error)
+requires x > 0 && self(x - 1)
+decreases
+pure func self(x int) bool
+
+// the cycle goes through the body of another function
+//:: ExpectedOutput(consistency_error)
+requires viaBody()
+decreases
+pure func indirect() bool { return true }
+
+decreases
+pure func viaBody() bool { return indirect() }
+
+type I interface {
+  //:: ExpectedOutput(consistency_error)
+  requires n()
+  decreases
+  pure m() bool
+
+  //:: ExpectedOutput(consistency_error)
+  requires m()
+  decreases
+  pure n() bool
+}
+
+type S struct {
+  f int
+}
+
+//:: ExpectedOutput(consistency_error)
+requires s.method()
+decreases
+pure func (s S) method() bool { return true }

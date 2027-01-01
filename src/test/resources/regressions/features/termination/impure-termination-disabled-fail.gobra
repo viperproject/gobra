@@ -1,0 +1,77 @@
+// Any copyright is dedicated to the Public Domain.
+// http://creativecommons.org/publicdomain/zero/1.0/
+
+// Independently of the flag `--experimentalImpureTermination`, which is not set here, termination of pure members
+// and of ghost code is checked because soundness relies on it.
+
+package impuretermination
+
+ghost
+ensures false
+decreases
+func lemma() {
+	//:: ExpectedOutput(function_termination_error)
+	lemma()
+}
+
+ghost
+decreases
+func (c Cell) ghostMethod() {
+	//:: ExpectedOutput(function_termination_error)
+	c.ghostMethod()
+}
+
+type Cell struct {}
+
+ghost
+decreases
+func ghostFuncWithLoop() {
+	//:: ExpectedOutput(loop_termination_error)
+	decreases 1
+	for true {
+	}
+}
+
+func ghostLoopInActualFunc() {
+	ghost {
+		//:: ExpectedOutput(loop_termination_error)
+		decreases 1
+		for true {
+		}
+	}
+}
+
+decreases
+pure func pureFunc() int {
+	//:: ExpectedOutput(pure_function_termination_error)
+	return pureFunc()
+}
+
+type Itf interface {
+	ghost
+	decreases
+	g()
+}
+
+type Impl struct {}
+
+ghost
+decreases
+func (i Impl) g() {
+	var x Itf = i
+	//:: ExpectedOutput(function_termination_error)
+	x.g()
+}
+
+Impl implements Itf
+
+func ghostClosure() {
+	ghost c := decreases
+	           func rec(x int) {
+	           	//:: ExpectedOutput(loop_termination_error)
+	           	decreases 1
+	           	for true {
+	           	}
+	           }
+	ghost c(1) as rec
+}

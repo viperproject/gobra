@@ -454,7 +454,8 @@ trait StmtTyping extends BaseTyping { this: TypeInfoImpl =>
 
       // If the spec has termination measures, then the call inside the proof
       // must be done with a spec that also has termination measures
-      if (specMeasures.isEmpty) noMessages
+      val isTerminationChecked = config.enableExperimentalImpureTermination || func.isPure || func.specifiesGhostClosures
+      if (!isTerminationChecked || specMeasures.isEmpty) noMessages
       else error(p, s"spec ${p.impl.spec} has termination measures, so also ${closureImplProofCallAttr(p).base}" +
         s"(used inside the proof) must", callMeasures.isEmpty)
     }

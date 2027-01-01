@@ -16,19 +16,20 @@ import viper.gobra.theory.Addressability.{Exclusive, Shared}
 import viper.gobra.translator.Names
 import viper.gobra.translator.context.Context
 import viper.gobra.translator.encodings.combinators.LeafTypeEncoding
+import viper.gobra.translator.encodings.interfaces.InterfaceEncoding
 import viper.gobra.translator.util.{ViperUtil => vu}
 import viper.silver.plugin.standard.termination
 import viper.silver.verifier.{errors, reasons}
 import viper.silver.{ast => vpr}
 
-class ClosureEncoding extends LeafTypeEncoding {
+class ClosureEncoding(interfaceEncoding: InterfaceEncoding) extends LeafTypeEncoding {
 
   import viper.gobra.translator.util.TypePatterns._
   import viper.gobra.translator.util.ViperWriter.{CodeLevel => cl, _}
 
   val specs = new ClosureSpecsEncoder
   val domain = new ClosureDomainEncoder(specs)
-  val moe = new MethodObjectEncoder(domain)
+  val moe = new MethodObjectEncoder(domain, interfaceEncoding)
 
   /**
     * Translates a type into a Viper type.

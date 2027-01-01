@@ -57,6 +57,7 @@ class DfltTranslatorConfig(
   val slice : Slices = new SlicesImpl(array)
 
   val arrayEncoding: ArrayEncoding = new ArrayEncoding()
+  val interfaceEncoding: InterfaceEncoding = new InterfaceEncoding()
 
   val methodEncoding = new DefaultMethodEncoding
   val pureMethodEncoding = new DefaultPureMethodEncoding
@@ -67,7 +68,7 @@ class DfltTranslatorConfig(
   val typeEncoding: TypeEncoding = new FinalTypeEncoding(
     new SafeTypeEncodingCombiner(Vector(
       new BoolEncoding, new IntEncoding, new PermissionEncoding,
-      new PointerEncoding, new StructEncoding, arrayEncoding, new ClosureEncoding, new InterfaceEncoding,
+      new PointerEncoding, new StructEncoding, arrayEncoding, new ClosureEncoding(interfaceEncoding), interfaceEncoding,
       new SequenceEncoding, new SetEncoding, new OptionEncoding, new DomainEncoding, new AdtEncoding,
       new SliceEncoding(arrayEncoding), new PredEncoding, new ChannelEncoding, new StringEncoding,
       new MapEncoding, new MathematicalMapEncoding, new FloatEncoding,

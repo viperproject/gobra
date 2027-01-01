@@ -5,7 +5,7 @@
 
 package termination
 
-// ##(-I ./)
+// ##(-I ./ --experimentalImpureTermination)
 import f "foo"
 
 decreases

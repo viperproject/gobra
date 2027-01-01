@@ -11,7 +11,7 @@ import viper.gobra.reporting.BackTranslator.{ErrorTransformer, RichErrorMessage}
 import viper.gobra.reporting.{InterfaceReceiverIsNilReason, MethodObjectGetterPreconditionError, Source}
 import viper.gobra.translator.Names
 import viper.gobra.translator.context.Context
-import viper.gobra.translator.encodings.interfaces.{InterfaceComponent, InterfaceComponentImpl, InterfaceUtils, PolymorphValueComponent, PolymorphValueComponentImpl, TypeComponent, TypeComponentImpl}
+import viper.gobra.translator.encodings.interfaces.{InterfaceComponent, InterfaceEncoding, InterfaceUtils, PolymorphValueComponent, TypeComponent}
 import viper.gobra.translator.util.ViperWriter.CodeLevel.errorT
 import viper.gobra.translator.util.ViperWriter.CodeWriter
 import viper.silver.plugin.standard.termination
@@ -20,7 +20,7 @@ import viper.silver.{ast => vpr}
 
 
 /** Encoding of method objects */
-class MethodObjectEncoder(domain: ClosureDomainEncoder) {
+class MethodObjectEncoder(domain: ClosureDomainEncoder, interfaceEncoding: InterfaceEncoding) {
 
   import viper.gobra.translator.util.TypePatterns._
 
@@ -28,9 +28,11 @@ class MethodObjectEncoder(domain: ClosureDomainEncoder) {
     generatedConversions foreach (x => addMemberFn(x._2))
   }
 
-  private val interfaces: InterfaceComponent = new InterfaceComponentImpl
-  private val types: TypeComponent = new TypeComponentImpl
-  private val poly: PolymorphValueComponent = new PolymorphValueComponentImpl(interfaces, types)
+  // The components of the interface encoding are shared, such that the interface encoding generates all Viper members
+  // on which the expressions created here depend.
+  private val interfaces: InterfaceComponent = interfaceEncoding.interfaces
+  private val types: TypeComponent = interfaceEncoding.types
+  private val poly: PolymorphValueComponent = interfaceEncoding.poly
   private val interfaceUtils = new InterfaceUtils(interfaces, types, poly)
 
   /**

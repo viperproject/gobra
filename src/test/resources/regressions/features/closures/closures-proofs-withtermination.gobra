@@ -1,6 +1,8 @@
 // Any copyright is dedicated to the Public Domain.
 // http://creativecommons.org/publicdomain/zero/1.0/
 
+// ##(--experimentalImpureTermination)
+
 package proofsWithTermination
 
 // Check that spec implementation proofs do not interfere with the termination checks of the enclosing method

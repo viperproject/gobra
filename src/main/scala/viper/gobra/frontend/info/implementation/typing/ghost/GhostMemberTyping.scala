@@ -316,7 +316,10 @@ trait GhostMemberTyping extends BaseTyping { this: TypeInfoImpl =>
   // Syntactically determine if a method implementation mImpl cannot possibly implement a specification mSpec.
   // This is useful to provide feedback quickly, before we verify the program.
   private def methodImplMightImplementSpec(mImpl: MethodImpl, mSpec: MethodSpec): Messages = {
-    if (mSpec.spec.spec.terminationMeasures.nonEmpty && mImpl.decl.spec.terminationMeasures.isEmpty)
+    // `mSpec` might belong to a different package, whose type info has to be used to inspect its declaration
+    val isTerminationChecked = config.enableExperimentalImpureTermination ||
+      mSpec.context.getTypeInfo.isTerminationAlwaysChecked(mSpec.spec)
+    if (isTerminationChecked && mSpec.spec.spec.terminationMeasures.nonEmpty && mImpl.decl.spec.terminationMeasures.isEmpty)
       error(mImpl.decl.spec, s"This method tries to implement a terminating interface method, " +
         s"but it does not provide a termination measure.")
     else

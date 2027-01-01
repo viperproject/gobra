@@ -6,7 +6,7 @@ package main
 // this testcase checks whether the correct proof obligations are used for checking behavioral subtyping of an imported
 // interface that specifies termination measures for the interface members.
 
-// ##(-I ./)
+// ##(-I ./ --experimentalImpureTermination)
 import f "foo"
 
 type FooImpl2 struct{}

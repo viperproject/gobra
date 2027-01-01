@@ -31,9 +31,9 @@ class InterfaceEncoding extends LeafTypeEncoding {
   import viper.gobra.translator.util.ViperWriter.{MemberLevel => ml}
   import viper.gobra.translator.util.TypePatterns._
 
-  private val interfaces: InterfaceComponent = new InterfaceComponentImpl
-  private val types: TypeComponent = new TypeComponentImpl
-  private val poly: PolymorphValueComponent = new PolymorphValueComponentImpl(interfaces, types)
+  val interfaces: InterfaceComponent = new InterfaceComponentImpl
+  val types: TypeComponent = new TypeComponentImpl
+  val poly: PolymorphValueComponent = new PolymorphValueComponentImpl(interfaces, types)
   private val utils: InterfaceUtils = new InterfaceUtils(interfaces, types, poly)
 
 

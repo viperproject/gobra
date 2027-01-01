@@ -80,6 +80,7 @@ object ConfigDefaults {
   val DefaultUnsafeWildcardOptimization: Boolean = false
   val DefaultMoreJoins: MoreJoins.Mode = MoreJoins.Disabled
   val DefaultEnableExperimentalFriendClauses: Boolean = false
+  val DefaultEnableExperimentalImpureTermination: Boolean = false
   val DefaultAssertTimeout: Option[Int] = None
 }
 
@@ -218,6 +219,7 @@ case class Config(
                    unsafeWildcardOptimization: Boolean = ConfigDefaults.DefaultUnsafeWildcardOptimization,
                    moreJoins: MoreJoins.Mode = ConfigDefaults.DefaultMoreJoins,
                    enableExperimentalFriendClauses: Boolean = ConfigDefaults.DefaultEnableExperimentalFriendClauses,
+                   enableExperimentalImpureTermination: Boolean = ConfigDefaults.DefaultEnableExperimentalImpureTermination,
                    assertTimeout: Option[Int] = ConfigDefaults.DefaultAssertTimeout,
 ) {
 
@@ -265,6 +267,7 @@ case class Config(
       unsafeWildcardOptimization = unsafeWildcardOptimization || input.unsafeWildcardOptimization.value.contains(true),
       moreJoins = input.moreJoins.value.map(mj => MoreJoins.merge(moreJoins, mj)) getOrElse moreJoins,
       enableExperimentalFriendClauses = enableExperimentalFriendClauses || input.enableExperimentalFriendClauses.value.contains(true),
+      enableExperimentalImpureTermination = enableExperimentalImpureTermination || input.enableExperimentalImpureTermination.value.contains(true),
       assertTimeout = (assertTimeout, input.assertTimeout.value) match {
         case (Some(l), Some(r)) => Some(math.min(l, r))
         case (l, r) => l orElse r
@@ -312,6 +315,7 @@ case class Config(
       "disableSetAxiomatization" -> disableSetAxiomatization,
       "unsafeWildcardOptimization" -> unsafeWildcardOptimization,
       "enableExperimentalFriendClauses" -> enableExperimentalFriendClauses,
+      "enableExperimentalImpureTermination" -> enableExperimentalImpureTermination,
       "assertTimeout" -> assertTimeout.map(_.toString).getOrElse("(none)"),
       "noStreamErrors" -> noStreamErrors,
       "parseAndTypeCheckMode" -> parseAndTypeCheckMode,
@@ -391,6 +395,7 @@ case class BaseConfig(gobraDirectory: Option[Path] = ConfigDefaults.DefaultGobra
                       unsafeWildcardOptimization: Boolean = ConfigDefaults.DefaultUnsafeWildcardOptimization,
                       moreJoins: MoreJoins.Mode = ConfigDefaults.DefaultMoreJoins,
                       enableExperimentalFriendClauses: Boolean = ConfigDefaults.DefaultEnableExperimentalFriendClauses,
+                      enableExperimentalImpureTermination: Boolean = ConfigDefaults.DefaultEnableExperimentalImpureTermination,
                       assertTimeout: Option[Int] = ConfigDefaults.DefaultAssertTimeout,
                      ) {
   def shouldParse: Boolean = true
@@ -473,6 +478,7 @@ case class InputConfig(
   parseAndTypeCheckMode: InputConfigOption[TaskManagerMode] = InputConfigOption("parseAndTypeCheckMode", None),
   disableSetAxiomatization: InputConfigOption[Boolean] = InputConfigOption("disableSetAxiomatization", None),
   enableExperimentalFriendClauses: InputConfigOption[Boolean] = InputConfigOption("enableExperimentalFriendClauses", None),
+  enableExperimentalImpureTermination: InputConfigOption[Boolean] = InputConfigOption("enableExperimentalImpureTermination", None),
   assertTimeout: InputConfigOption[Int] = InputConfigOption("assertTimeout", None),
 ) {
   /** Derived field: extracts just the files from cutInputWithIdxs */
@@ -533,6 +539,7 @@ case class InputConfig(
     parseAndTypeCheckMode = parseAndTypeCheckMode orElse other.parseAndTypeCheckMode,
     disableSetAxiomatization = disableSetAxiomatization orElse other.disableSetAxiomatization,
     enableExperimentalFriendClauses = enableExperimentalFriendClauses orElse other.enableExperimentalFriendClauses,
+    enableExperimentalImpureTermination = enableExperimentalImpureTermination orElse other.enableExperimentalImpureTermination,
     assertTimeout = assertTimeout orElse other.assertTimeout,
   )
 
@@ -542,7 +549,7 @@ case class InputConfig(
     * - backend: must match if both defined
     * - packageTimeout, assertTimeout: takes minimum
     * - logLevel: takes minimum (more verbose)
-    * - noVerify, noStreamErrors, enableExperimentalFriendClauses: OR
+    * - noVerify, noStreamErrors, enableExperimentalFriendClauses, enableExperimentalImpureTermination: OR
     * - moreJoins: uses MoreJoins.merge */
   def merge(other: InputConfig): InputConfig = {
     // Helper to merge list options by concatenating and deduplicating
@@ -634,6 +641,7 @@ case class InputConfig(
       parseAndTypeCheckMode = parseAndTypeCheckMode orElse other.parseAndTypeCheckMode,
       disableSetAxiomatization = disableSetAxiomatization orElse other.disableSetAxiomatization,
       enableExperimentalFriendClauses = mergeOr(enableExperimentalFriendClauses, other.enableExperimentalFriendClauses),
+      enableExperimentalImpureTermination = mergeOr(enableExperimentalImpureTermination, other.enableExperimentalImpureTermination),
       assertTimeout = InputConfigOption(assertTimeout.name, (assertTimeout.value, other.assertTimeout.value) match {
         case (Some(l), Some(r)) => Some(math.min(l, r)) // take minimum
         case (l, None) => l
@@ -945,6 +953,7 @@ case class InputConfig(
     unsafeWildcardOptimization = unsafeWildcardOptimization.value.getOrElse(ConfigDefaults.DefaultUnsafeWildcardOptimization),
     moreJoins = moreJoins.value.getOrElse(ConfigDefaults.DefaultMoreJoins),
     enableExperimentalFriendClauses = enableExperimentalFriendClauses.value.getOrElse(false),
+    enableExperimentalImpureTermination = enableExperimentalImpureTermination.value.getOrElse(false),
     assertTimeout = assertTimeout.value,
   )
 }
@@ -1069,6 +1078,7 @@ trait RawConfig {
     unsafeWildcardOptimization = baseConfig.unsafeWildcardOptimization,
     moreJoins = baseConfig.moreJoins,
     enableExperimentalFriendClauses = baseConfig.enableExperimentalFriendClauses,
+    enableExperimentalImpureTermination = baseConfig.enableExperimentalImpureTermination,
     assertTimeout = baseConfig.assertTimeout,
   )
 }
@@ -1688,6 +1698,15 @@ class ScallopGobraConfig(arguments: Seq[String], isInputOptional: Boolean = fals
     noshort = true,
   )
 
+  val enableExperimentalImpureTermination: ScallopOption[Boolean] = opt[Boolean](
+    name = "experimentalImpureTermination",
+    descr = "Enables termination checking for non-pure functions, methods, and closures (experimental). If disabled, " +
+      "termination measures of (non-ghost) non-pure members, and of the loops and outline statements therein, are " +
+      "type-checked but otherwise ignored. Termination of pure members and ghost code is always checked.",
+    default = Some(ConfigDefaults.DefaultEnableExperimentalImpureTermination),
+    noshort = true,
+  )
+
   val assertTimeout: ScallopOption[Int] = opt[Int](
     name = "assertTimeout",
     descr = "Sets a timeout (in milliseconds) for assert operations performed by Silicon. Does not have any effect on non-Silicon-based backends.",
@@ -1750,6 +1769,7 @@ class ScallopGobraConfig(arguments: Seq[String], isInputOptional: Boolean = fals
     parseAndTypeCheckMode = toInputConfigOption(parseAndTypeCheckMode),
     disableSetAxiomatization = toInputConfigOption(disableSetAxiomatization),
     enableExperimentalFriendClauses = toInputConfigOption(enableExperimentalFriendClauses),
+    enableExperimentalImpureTermination = toInputConfigOption(enableExperimentalImpureTermination),
     assertTimeout = toInputConfigOption(assertTimeout),
   )
 

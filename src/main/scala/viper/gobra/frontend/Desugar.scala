@@ -45,7 +45,7 @@ object Desugar extends LazyLogging {
       val importedDesugaringStartMs = System.currentTimeMillis()
       val typeInfo = tI.getTypeInfo
       val importedPackage = typeInfo.tree.originalRoot
-      val d = new Desugarer(importedPackage.positions, typeInfo, packageInitCollector)
+      val d = new Desugarer(importedPackage.positions, typeInfo, packageInitCollector, config.enableExperimentalImpureTermination)
       val res = (d, d.packageD(importedPackage, isImportedPkg  = true))
       importedDesugaringDurationMs.addAndGet(System.currentTimeMillis() - importedDesugaringStartMs)
       res
@@ -54,7 +54,7 @@ object Desugar extends LazyLogging {
     val mainPackage = {
       val mainDesugaringStartMs = System.currentTimeMillis()
       // desugar the main package, i.e. the package on which verification is performed:
-      val mainDesugarer = new Desugarer(pkg.positions, info, packageInitCollector)
+      val mainDesugarer = new Desugarer(pkg.positions, info, packageInitCollector, config.enableExperimentalImpureTermination)
       val res = (mainDesugarer, mainDesugarer.packageD(pkg, isImportedPkg = false))
       logger.trace {
         val durationS = f"${(System.currentTimeMillis() - mainDesugaringStartMs) / 1000f}%.1f"
@@ -181,7 +181,7 @@ object Desugar extends LazyLogging {
     }
   }
 
-  private class Desugarer(@unused pom: PositionManager, info: viper.gobra.frontend.info.TypeInfo, initSpecs: PackageInitSpecCollector) {
+  private class Desugarer(@unused pom: PositionManager, info: viper.gobra.frontend.info.TypeInfo, initSpecs: PackageInitSpecCollector, checksImpureTermination: Boolean) {
 
     type Meta = Source.Parser.Info
 
@@ -672,7 +672,7 @@ object Desugar extends LazyLogging {
       // translate pre- and postconditions and termination measures
       val pres = decl.spec.pres map specificationD(specCtx, info)
       val posts = decl.spec.posts map specificationD(specCtx, info)
-      val terminationMeasures = sequence(decl.spec.terminationMeasures map terminationMeasureD(specCtx, info, false)).res
+      val terminationMeasures = terminationMeasuresD(specCtx, info, false)(decl, decl.spec.terminationMeasures).res
 
       // p1' := p1; ... ; pn' := pn
       val argInits = argsWithSubs.flatMap{
@@ -787,7 +787,7 @@ object Desugar extends LazyLogging {
       // translate pre- and postconditions and termination measures
       val pres = decl.spec.pres map specificationD(ctx, info)
       val posts = decl.spec.posts map specificationD(ctx, info)
-      val terminationMeasure = sequence(decl.spec.terminationMeasures map terminationMeasureD(ctx, info, false)).res
+      val terminationMeasure = terminationMeasuresD(ctx, info, false)(decl, decl.spec.terminationMeasures).res
 
       val isOpaque = decl.spec.isOpaque
 
@@ -871,7 +871,7 @@ object Desugar extends LazyLogging {
       // The desugaring of termination measures assumes that this method never has an interface receiver.
       // This should never occur, given that interface method signatures are desugared in method `registerInterface`.
       assert(interfaceType(recv.typ).isEmpty)
-      val terminationMeasure = sequence(decl.spec.terminationMeasures map terminationMeasureD(specCtx, info, false)).res
+      val terminationMeasure = terminationMeasuresD(specCtx, info, false)(decl, decl.spec.terminationMeasures).res
 
       // s' := s
       val recvInits = (recvWithSubs match {
@@ -968,7 +968,7 @@ object Desugar extends LazyLogging {
       // The desugaring of termination measures assumes that this method never has an interface receiver.
       // This should never occur, given that interface method signatures are desugared in method `registerInterface`.
       assert(interfaceType(recv.typ).isEmpty)
-      val terminationMeasure = sequence(decl.spec.terminationMeasures map terminationMeasureD(ctx, info, false)).res
+      val terminationMeasure = terminationMeasuresD(ctx, info, false)(decl, decl.spec.terminationMeasures).res
 
       val isOpaque = decl.spec.isOpaque
 
@@ -1175,7 +1175,7 @@ object Desugar extends LazyLogging {
         i0 = leftOfAssignmentNoInit(range.enumerated, info)(in.IntT(Addressability.exclusiveVariable))
         _ <- declare(i0)
 
-        (dTerPre, dTer) <- prelude(option(spec.terminationMeasure map terminationMeasureD(ctx, info, false)))
+        (dTerPre, dTer) <- prelude(option(spec.terminationMeasure.filter(_ => isTerminationChecked(n, info)) map terminationMeasureD(ctx, info, false)))
         (dInvPre, dInv) <- prelude(sequence(spec.invariants map assertionD(ctx, info)))
         (initOldOpenInvs, openInvsDoesNotChange) <- openInvsUnchangedByLoop(n)(src)
         addedInvariantsBefore = openInvsDoesNotChange ++ Vector(
@@ -1316,7 +1316,7 @@ object Desugar extends LazyLogging {
         i0 = leftOfAssignmentNoInit(range.enumerated, info)(in.IntT(Addressability.exclusiveVariable))
         _ <- declare(i0)
 
-        (dTerPre, dTer) <- prelude(option(spec.terminationMeasure map terminationMeasureD(ctx, info, false)))
+        (dTerPre, dTer) <- prelude(option(spec.terminationMeasure.filter(_ => isTerminationChecked(n, info)) map terminationMeasureD(ctx, info, false)))
         (dInvPre, dInv) <- prelude(sequence(spec.invariants map assertionD(ctx, info)))
         (initOldOpenInvs, openInvsDoesNotChange) <- openInvsUnchangedByLoop(n)(src)
         addedInvariantsBefore = openInvsDoesNotChange ++ Vector(
@@ -1471,7 +1471,7 @@ object Desugar extends LazyLogging {
 
         hasValue = shorts.length > 1 && !(shorts(1).isInstanceOf[PWildcard])
 
-        (dTerPre, dTer) <- prelude(option(spec.terminationMeasure map terminationMeasureD(ctx, info, false)))
+        (dTerPre, dTer) <- prelude(option(spec.terminationMeasure.filter(_ => isTerminationChecked(n, info)) map terminationMeasureD(ctx, info, false)))
         (dInvPre, dInv) <- prelude(sequence(spec.invariants map assertionD(ctx, info)))
         (initOldOpenInvs, openInvsDoesNotChange) <- openInvsUnchangedByLoop(n)(src)
         addedInvariants = openInvsDoesNotChange ++ (if (range.enumerated != PWildcard()) // emit invariants about visited set only if we actually use a with clause and specify an identifier for it
@@ -1555,7 +1555,7 @@ object Desugar extends LazyLogging {
 
         hasValue = ass.length > 1 && !(ass(1).isInstanceOf[PBlankIdentifier])
 
-        (dTerPre, dTer) <- prelude(option(spec.terminationMeasure map terminationMeasureD(ctx, info, false)))
+        (dTerPre, dTer) <- prelude(option(spec.terminationMeasure.filter(_ => isTerminationChecked(n, info)) map terminationMeasureD(ctx, info, false)))
         (dInvPre, dInv) <- prelude(sequence(spec.invariants map assertionD(ctx, info)))
         (initOldOpenInvs, openInvsDoesNotChange) <- openInvsUnchangedByLoop(n)(src)
         addedInvariants = openInvsDoesNotChange ++ Vector(
@@ -1651,7 +1651,7 @@ object Desugar extends LazyLogging {
                 dPre <- maybeStmtD(ctx)(pre)(src)
                 (dCondPre, dCond) <- prelude(exprD(ctx, info)(cond))
                 (dInvPre, dInv) <- prelude(sequence(spec.invariants map assertionD(ctx, info)))
-                (dTerPre, dTer) <- prelude(option(spec.terminationMeasure map terminationMeasureD(ctx, info, false)))
+                (dTerPre, dTer) <- prelude(option(spec.terminationMeasure.filter(_ => isTerminationChecked(n, info)) map terminationMeasureD(ctx, info, false)))
 
                 continueLabelName = nm.continueLabel(n, info)
                 continueLoopLabelProxy = in.LabelProxy(continueLabelName)(src)
@@ -1930,7 +1930,7 @@ object Desugar extends LazyLogging {
             val name = s"${rootName(n, info)}$$${nm.relativeIdEnclosingFuncOrMethodDecl(n, info)}"
             val pres = n.spec.pres map specificationD(ctx, info)
             val posts = n.spec.posts map specificationD(ctx, info)
-            val terminationMeasures = sequence(n.spec.terminationMeasures map terminationMeasureD(ctx, info, false)).res
+            val terminationMeasures = terminationMeasuresD(ctx, info, false)(n, n.spec.terminationMeasures).res
             val annotations = desugarBackendAnnotations(n.spec.backendAnnotations)
 
             if (!n.spec.isTrusted) {
@@ -3432,7 +3432,7 @@ object Desugar extends LazyLogging {
           val pres = m.spec.pres map specificationD(specCtx, info)
           val posts = m.spec.posts map specificationD(specCtx, info)
           val terminationMeasures =
-            sequence(m.spec.terminationMeasures map terminationMeasureD(specCtx, info, true)).res
+            terminationMeasuresD(specCtx, info, true)(m, m.spec.terminationMeasures).res
           val annotations = desugarBackendAnnotations(m.spec.backendAnnotations)
           val isOpaque = m.spec.isOpaque
 
@@ -3829,7 +3829,7 @@ object Desugar extends LazyLogging {
         * ensures  pkgInvariantsImportedPackages // return package invariants of imported packages
         * ensures  pkgInvariants // package invariants of this file
         * ensures  resourcesForFriends // resources for friends of this file
-        * decreases
+        * decreases // only if termination of non-pure code is checked
         * func programInit() {
         *   // declare shared global variables of this file
         *   // initialize these variables
@@ -3846,8 +3846,11 @@ object Desugar extends LazyLogging {
         pres = progPres ++ pkgInvariantsImportedPackages,
         // exhales all package invariants from the current file and all resources for friends
         posts = pkgInvariantsImportedPackages ++ pkgInvariants ++ resourcesForFriends,
-        // in our verification approach, the initialization code must be proven to terminate
-        terminationMeasures = Vector(in.NonItfTupleTerminationMeasure(Vector(), None)(src)),
+        // in our verification approach, the initialization code must be proven to terminate. However, this is only
+        // possible if termination of the non-pure functions called during initialization is checked as well.
+        terminationMeasures =
+          if (checksImpureTermination) Vector(in.NonItfTupleTerminationMeasure(Vector(), None)(src))
+          else Vector.empty,
         backendAnnotations = Vector.empty,
         body = Some(
           in.MethodBody(
@@ -4846,6 +4849,18 @@ object Desugar extends LazyLogging {
       Violation.violation(condition.stmts.isEmpty && condition.decls.isEmpty, s"$ass is not an assertion")
       condition.res
     }
+
+    /** Returns whether termination of `n` (a member, closure, loop, or outline statement) is checked. */
+    def isTerminationChecked(n: PNode, info: TypeInfo): Boolean =
+      checksImpureTermination || info.isTerminationAlwaysChecked(n)
+
+    /** Desugars the termination measures of `n`. Measures are dropped if termination of `n` is not checked. */
+    def terminationMeasuresD(ctx: FunctionContext,
+                             info: TypeInfo,
+                             occursInItfMethodSpec: Boolean
+                            )(n: PNode, measures: Vector[PTerminationMeasure]): Writer[Vector[in.TerminationMeasure]] =
+      if (isTerminationChecked(n, info)) sequence(measures map terminationMeasureD(ctx, info, occursInItfMethodSpec))
+      else unit(Vector.empty)
 
     def terminationMeasureD(ctx: FunctionContext,
                             info: TypeInfo,

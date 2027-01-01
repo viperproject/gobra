@@ -1,0 +1,121 @@
+// Any copyright is dedicated to the Public Domain.
+// http://creativecommons.org/publicdomain/zero/1.0/
+
+// Termination of non-pure functions, methods, and closures is only checked if the flag
+// `--experimentalImpureTermination` is set. This file does not set it. Thus, the termination measures below are
+// ignored and no errors are expected.
+
+package impuretermination
+
+// code executed during initialization is non-pure, too
+var A@ = loops()
+
+func noMeasure()
+
+func init() {
+	for true {
+	}
+}
+
+decreases
+func recursive() {
+	recursive()
+}
+
+mayInit
+decreases
+func loops() int {
+	decreases
+	for true {
+	}
+	return noMeasureInit()
+}
+
+mayInit
+func noMeasureInit() int
+
+decreases
+func callsNonTerminating() {
+	noMeasure()
+	defer noMeasure()
+
+	decreases
+	outline (
+		noMeasure()
+	)
+}
+
+func rangeLoops(m map[int]int) {
+	s := []int{1, 2, 3}
+
+	invariant acc(s)
+	decreases 0
+	for _, v := range s {
+	}
+}
+
+type Itf interface {
+	decreases
+	m()
+}
+
+type Impl struct {}
+
+decreases
+func (i Impl) m() {
+	var x Itf = i
+	x.m()
+}
+
+type ImplWithoutMeasure struct {}
+
+// an implementation does not have to provide a measure either
+func (i ImplWithoutMeasure) m() {
+	i.m()
+}
+
+Impl implements Itf
+ImplWithoutMeasure implements Itf
+
+decreases
+spec terminating(x int)
+
+decreases
+func closures() {
+	c := decreases
+	     func rec(x int) {
+	     	for true {
+	     	}
+	     }
+	c(1) as rec
+
+	d := func noMeasures(x int) {
+	}
+	proof d implements terminating {
+		d(x) as noMeasures
+	}
+	d(1) as terminating
+}
+
+// ghost code in non-pure members is still checked successfully
+requires n >= 0
+func ghostCode(n int) {
+	ghost {
+		ghost i := n
+		invariant i >= 0
+		decreases i
+		for i > 0 {
+			i -= 1
+		}
+		lemma(n)
+	}
+}
+
+ghost
+requires n >= 0
+decreases n
+func lemma(n int) {
+	if n > 0 {
+		lemma(n - 1)
+	}
+}

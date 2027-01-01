@@ -298,7 +298,10 @@ object Info extends LazyLogging {
   private val typeInfoCache: ConcurrentMap[TypeInfoCacheKey, TypeInfoImpl] = new ConcurrentHashMap()
 
   private def getCacheKey(pkg: PPackage, dependentTypeInfo: Map[AbstractImport, ExternalTypeInfo], isMainContext: Boolean, config: Config): TypeInfoCacheKey = {
-    // the cache key only depends on config's `typeBounds`, `int32bit`, and `enableLazyImport`
+    // the cache key only depends on config's `typeBounds` and `int32bit`, and, for the main package, on
+    // `enableExperimentalImpureTermination`. The latter does not affect type-checking of imported packages. Thus, it
+    // must not be part of their key: two configs that only differ in this flag would otherwise result in concurrently
+    // type-checking the same (cached) AST in two different contexts, which might deadlock.
     val pkgKey = pkg.hashCode().toString
     // the computed key must be deterministic!
     val dependentTypeInfoKey = dependentTypeInfo
@@ -308,7 +311,8 @@ object Info extends LazyLogging {
       .mkString("")
     val isMainContextKey = if (isMainContext) "1" else "0"
     val configKey = config.typeBounds.hashCode().toString ++
-      (if (config.int32bit) "1" else "0")
+      (if (config.int32bit) "1" else "0") ++
+      (if (isMainContext && config.enableExperimentalImpureTermination) "1" else "0")
 
     val key = pkgKey ++
       dependentTypeInfoKey ++

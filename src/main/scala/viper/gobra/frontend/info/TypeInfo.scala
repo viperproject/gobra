@@ -44,6 +44,9 @@ trait TypeInfo extends ExternalTypeInfo {
 
   def capturedLocalVariables(decl: PClosureDecl): Vector[PIdnNode]
 
+  /** see [[viper.gobra.frontend.info.implementation.typing.TerminationTyping]] */
+  def isTerminationAlwaysChecked(n: PNode): Boolean
+
   def evalBoolOrFail(exp: PExpression): Boolean
   def evalIntOrFail(exp: PExpression): BigInt
   def evalStringOrFail(exp: PExpression): GoString

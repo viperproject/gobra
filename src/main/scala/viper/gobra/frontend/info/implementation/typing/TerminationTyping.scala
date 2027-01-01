@@ -7,7 +7,7 @@
 package viper.gobra.frontend.info.implementation.typing
 
 import org.bitbucket.inkytonik.kiama.util.Messaging.{Messages, error}
-import viper.gobra.ast.frontend.{PNode, PTerminationMeasure, PTupleTerminationMeasure, PWildcardMeasure}
+import viper.gobra.ast.frontend.{PClosureSpecDecl, PCodeRootWithSpec, PMethodSig, PNode, PTerminationMeasure, PTupleTerminationMeasure, PWildcardMeasure}
 import viper.gobra.frontend.info.implementation.TypeInfoImpl
 
 /**
@@ -16,6 +16,24 @@ import viper.gobra.frontend.info.implementation.TypeInfoImpl
   * all of them reason about termination in a consistent way.
   */
 trait TerminationTyping extends BaseTyping { this: TypeInfoImpl =>
+
+  /**
+    * Returns whether termination of `n` (a member, closure, loop, or outline statement) is checked independently of
+    * the config. This is the case for pure members and ghost code because soundness relies on their termination.
+    * For all other nodes, termination is only checked if `enableExperimentalImpureTermination` is set. Otherwise,
+    * their termination measures are type-checked but not encoded.
+    *
+    * Note that this must not depend on the config because the type information of imported packages might be cached
+    * and, thus, have been computed for a different config.
+    */
+  override def isTerminationAlwaysChecked(n: PNode): Boolean = n match {
+    case m: PCodeRootWithSpec if m.spec.isPure => true
+    // The ghostness of these nodes is given by a flag. In particular, `isEnclosingGhost` does not apply to
+    // closure spec declarations because they are ghost members even if they specify actual closures.
+    case d: PClosureSpecDecl => d.isGhost
+    case s: PMethodSig => s.isGhost
+    case _ => isEnclosingGhost(n)
+  }
 
   private[typing] def isConditional(measure: PTerminationMeasure): Boolean = measure match {
     case PTupleTerminationMeasure(_, cond) => cond.nonEmpty

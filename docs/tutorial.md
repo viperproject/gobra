@@ -201,6 +201,8 @@ Such a termination measure can be provided using the `decreases` keyword as show
 While it does not matter whether a termination measure syntactically precedes preconditions or succeeds postconditions, we recommend the latter.
 
 ```go (test/resources/regressions/tutorial-examples/total-correctness.gobra)
+// ##(--experimentalImpureTermination)
+
 package tutorial
 
 requires 0 <= n // precondition
@@ -228,6 +230,8 @@ Besides simple arithmetic expressions, Gobra also supports similar to Viper more
 Further information thereon can be found in the [Viper tutorial](https://viper.ethz.ch/tutorial/#termination).
 
 Note that while proving total correctness for (impure) functions is optional, Gobra requires proving termination for pure functions and ghost functions.
+
+Termination checking for non-pure functions, methods, and closures is experimental and disabled by default. In this case, Gobra ignores termination measures of non-pure code unless the code is ghost. Pass the flag `--experimentalImpureTermination` to Gobra (or add `// ##(--experimentalImpureTermination)` to a file) to enable these checks, as necessary for the example above.
 
 
 ## Permissions and Heap-Manipulation

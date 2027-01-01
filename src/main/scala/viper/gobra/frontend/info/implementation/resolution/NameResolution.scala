@@ -35,7 +35,7 @@ trait NameResolution {
         p match {
 
           case decl: PConstSpec =>
-            val idx = decl.left.zipWithIndex.find(_._1 == id).get._2
+            val idx = decl.left.indexWhere(_ eq id)
 
             StrictAssignMode(decl.left.size, decl.right.size) match {
               case AssignMode.Single => decl.left(idx) match {
@@ -45,7 +45,7 @@ trait NameResolution {
               case _ => UnknownEntity()
             }
           case decl: PVarDecl if isGlobalVarDeclaration(decl) =>
-            val idx = decl.left.zipWithIndex.find(_._1 == id).get._2
+            val idx = decl.left.indexWhere(_ eq id)
             StrictAssignMode(decl.left.size, decl.right.size) match {
               case AssignMode.Single => GlobalVariable(decl, idx, Some(decl.right(idx)), decl.typ, isGhost, decl.addressable(idx), isSingleModeDecl = true,  this)
               case AssignMode.Multi  => GlobalVariable(decl, idx, decl.right.headOption, decl.typ, isGhost, decl.addressable(idx), isSingleModeDecl = false, this)
@@ -53,7 +53,7 @@ trait NameResolution {
               case _ => UnknownEntity()
             }
           case decl: PVarDecl =>
-            val idx = decl.left.zipWithIndex.find(_._1 == id).get._2
+            val idx = decl.left.indexWhere(_ eq id)
             StrictAssignMode(decl.left.size, decl.right.size) match {
               case AssignMode.Single => SingleLocalVariable(Some(decl.right(idx)), decl.typ, decl, isGhost, decl.addressable(idx), this)
               case AssignMode.Multi  => MultiLocalVariable(idx, decl.right.head, isGhost, decl.addressable(idx), this)
@@ -127,7 +127,7 @@ trait NameResolution {
 
         p match {
           case decl: PShortVarDecl =>
-            val idx = decl.left.zipWithIndex.find(_._1 == id).get._2
+            val idx = decl.left.indexWhere(_ eq id)
 
             StrictAssignMode(decl.left.size, decl.right.size) match {
               case AssignMode.Single => SingleLocalVariable(Some(decl.right(idx)), None, decl, isGhost, decl.addressable(idx), this)
@@ -136,11 +136,11 @@ trait NameResolution {
             }
 
           case decl: PShortForRange =>
-            val idx = decl.shorts.zipWithIndex.find(_._1 == id).get._2
+            val idx = decl.shorts.indexWhere(_ eq id)
             RangeVariable(idx, decl.range, isGhost, addressable = decl.addressable(idx), this)
 
           case decl: PSelectShortRecv =>
-            val idx = decl.shorts.zipWithIndex.find(_._1 == id).get._2
+            val idx = decl.shorts.indexWhere(_ eq id)
             val len = decl.shorts.size
 
             StrictAssignMode(len, 1) match { // TODO: check if selection variables are addressable in Go

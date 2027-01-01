@@ -170,7 +170,7 @@ trait MiscTyping extends BaseTyping { this: TypeInfoImpl =>
               fieldOpt.map(_._2).getOrElse(UnknownType)
 
             case _ =>
-              val idx = lv.elems.indexOf(e)
+              val idx = lv.elems.indexWhere(_ eq e)
               val fieldOpt = t.fields.values.toVector.lift(idx)
               fieldOpt.getOrElse(UnknownType)
           }

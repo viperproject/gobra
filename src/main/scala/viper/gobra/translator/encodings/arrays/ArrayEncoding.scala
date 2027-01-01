@@ -123,6 +123,20 @@ class ArrayEncoding extends TypeEncoding with SharedArrayEmbedding {
   }
 
   /**
+    * Encodes `low(e)` by elements, as [[equal]]. The length is part of the type.
+    *
+    * [low(e: [n]T)] -> [ forall idx :: {e[idx]} !(0 <= idx < n) || low(e[idx]) ]
+    */
+  override def low(ctx: Context): (in.Expr, in.Node) ==> CodeWriter[vpr.Exp] = default(super.low(ctx)) {
+    case (e :: ctx.Array(len, _), src) =>
+      val info = src.info
+      val idx = in.BoundVar(ctx.freshNames.next(), in.IntT(Exclusive))(info)
+      val elem = in.IndexedExp(e, idx, underlyingType(e.typ)(ctx))(info)
+      val inRange = in.And(in.AtMostCmp(in.IntLit(0)(info), idx)(info), in.LessCmp(idx, in.IntLit(len)(info))(info))(info)
+      ctx.expression(in.PureForall(Vector(idx), Vector(in.Trigger(Vector(elem))(info)), in.Or(in.Negation(inRange)(info), in.Low(elem)(info))(info))(info))
+  }
+
+  /**
     * Encodes expressions as values that do not occupy some identifiable location in memory.
     *
     * To avoid conflicts with other encodings, an encoding for type T should be defined at:

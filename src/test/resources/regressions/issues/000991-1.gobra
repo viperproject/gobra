@@ -3,7 +3,7 @@
 
 package issue9911
 
-// ##(--hyperMode extended --enableExperimentalHyperFeatures)
+// ##(--hyperMode --enableExperimentalHyperFeatures)
 
 func relGhostIf(t uint64) {
     ghost if rel(t, 0) < rel(t, 1) {

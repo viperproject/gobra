@@ -1,0 +1,15 @@
+// Any copyright is dedicated to the Public Domain.
+// http://creativecommons.org/publicdomain/zero/1.0/
+
+package issue000835
+
+// ##(--hyperMode)
+
+// A slice of two different low values: every element is low.
+func test0() {
+	v3 := []interface{}{'a', 'b'}
+	assert len(v3) == 2
+	assert acc(&v3[0]) && low(v3[0])
+	assert acc(&v3[1]) && low(v3[1])
+	assert forall i int :: { &v3[i] } 0 <= i && i < 2 ==> low(v3[i])
+}

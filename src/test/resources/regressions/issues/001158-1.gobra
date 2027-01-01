@@ -1,0 +1,36 @@
+// Any copyright is dedicated to the Public Domain.
+// http://creativecommons.org/publicdomain/zero/1.0/
+
+package issue001158
+
+// Regression test for https://github.com/viperproject/gobra/issues/1158, for untyped constants.
+// Untyped constant expressions take their type from their position. Since equal expressions are structurally
+// equal, the second expression below used to get the type of the first position, i.e., `int` instead of
+// `uint8` or `perm`.
+
+ensures a == 1 && b == 1
+func returnSameConstants() (a int, b uint8) {
+	return 1, 1
+}
+
+func assignSameConstants() {
+	var a int
+	var b uint8
+	a, b = 1, 1
+	assert a == 1 && b == 1
+}
+
+// `1/2` is integer division for `int`, but a fractional permission for `perm`
+ghost
+ensures a == 0 && p == 1/2
+decreases
+func returnIntAndPerm() (a int, p perm) {
+	return 1/2, 1/2
+}
+
+// `n` is declared and gets the default type `int`, whereas `b` is reused and has type `uint8`
+func shortVarDeclSameConstants() {
+	var b uint8
+	n, b := 1, 1
+	assert n == 1 && b == 1
+}

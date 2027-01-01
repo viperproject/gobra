@@ -5,7 +5,7 @@
 // This is inspired by case studies from the paper "Verifiable Security Policies for Distributed Systems",
 // but we use a style that is more common in Gobra implementing protocols as separation logic resources in the style of I/O separation logic.
 
-// ##(--hyperMode on)
+// ##(--hyperMode)
 
 // Protocol:
 // 0. The key K is already given.

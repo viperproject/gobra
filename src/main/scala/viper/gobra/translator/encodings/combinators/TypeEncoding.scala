@@ -15,6 +15,7 @@ import viper.gobra.theory.Addressability.{Exclusive, Shared}
 import viper.gobra.translator.library.Generator
 import viper.gobra.translator.context.Context
 import viper.gobra.translator.util.ViperWriter.{CodeWriter, MemberWriter}
+import viper.silver.plugin.sif.SIFLowExp
 import viper.silver.verifier.{errors => vprerr}
 import viper.silver.{ast => vpr}
 
@@ -229,6 +230,18 @@ trait TypeEncoding extends Generator {
 
   /** Encodes equal operation with go semantics */
   def goEqual(ctx: Context): (in.Expr, in.Expr, in.Node) ==> CodeWriter[vpr.Exp] = equal(ctx)
+
+  /**
+    * Encodes `low(e)`: `e` has the same value in all executions, in the sense of ghost equality ([[equal]]).
+    * Encodings whose ghost equality compares components (structs, arrays) split `low` into components, too.
+    *
+    * The default implements:
+    * [low(e: T)] -> low([e])
+    */
+  def low(ctx: Context): (in.Expr, in.Node) ==> CodeWriter[vpr.Exp] = {
+    case (e :: t, src) if typ(ctx).isDefinedAt(t) =>
+      for { v <- ctx.expression(e) } yield withSrc(SIFLowExp(v), src): vpr.Exp
+  }
 
   /**
     * Encodes expressions as values that do not occupy some identifiable location in memory.

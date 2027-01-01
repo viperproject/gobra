@@ -1,0 +1,14 @@
+// Any copyright is dedicated to the Public Domain.
+// http://creativecommons.org/publicdomain/zero/1.0/
+
+package issue000890
+
+// ##(--hyperMode)
+
+// The quantified variable has the same value in both executions.
+requires low(b)
+func test1(b [2]int) {
+	assert low(b[0])
+	assert low(b[1])
+	assert forall i int :: { b[i] } 0 <= i && i < 2 ==> low(b[i])
+}

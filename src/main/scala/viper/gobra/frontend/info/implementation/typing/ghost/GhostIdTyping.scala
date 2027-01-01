@@ -55,7 +55,7 @@ trait GhostIdTyping { this: TypeInfoImpl =>
       case PMatchAdt(clause, fields) =>
         val clauseT = context.symbType(clause)
         clauseT match {
-          case clauseT: AdtClauseT => clauseT.typeAt(fields.indexOf(decl))
+          case clauseT: AdtClauseT => clauseT.typeAt(fields.indexWhere(_ eq decl))
           // the following case is possible, e.g., if the clause is not well-defined
           // and, thus, `clauseT` is `UnknownType`:
           case _ => UnknownType

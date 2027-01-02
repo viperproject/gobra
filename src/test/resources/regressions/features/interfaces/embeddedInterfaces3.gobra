@@ -3,7 +3,7 @@
 
 package pkg
 
-const ReadP perm = perm(1, 2)
+ghost const ReadP perm = perm(1, 2)
 
 type foo interface {
 	bar

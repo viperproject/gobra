@@ -3,7 +3,7 @@
 
 package main
 
-const ReadP perm = perm(1, 2)
+ghost const ReadP perm = perm(1, 2)
 
 pred (t *T) Mem() {
 	acc(t) && t.Cons()

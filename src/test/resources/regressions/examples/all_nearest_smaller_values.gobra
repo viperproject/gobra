@@ -9,9 +9,9 @@
 
 package main
 
-const HalfP perm = perm(1, 2)
-const QuarterP perm = perm(1, 4)
-const EighthP perm = perm(1, 8)
+ghost const HalfP perm = perm(1, 2)
+ghost const QuarterP perm = perm(1, 4)
+ghost const EighthP perm = perm(1, 8)
 
 /*
 type Stack struct {

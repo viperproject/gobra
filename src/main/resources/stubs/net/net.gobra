@@ -9,7 +9,7 @@ package net
 
 import "time"
 
-const ReadP perm = perm(1, 1000)
+ghost const ReadP perm = perm(1, 1000)
 
 // Addr represents a network end point address.
 type Addr interface {

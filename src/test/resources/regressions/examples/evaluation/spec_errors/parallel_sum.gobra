@@ -5,7 +5,7 @@ package pkg
 
 import "sync"
 
-const HalfP perm = perm(1, 2)
+ghost const HalfP perm = perm(1, 2)
 
 type Accum struct {
 	sum *int

@@ -3,7 +3,7 @@
 
 package pureexplicitpermamounts
 
-const ReadP perm = perm(1, 2)
+ghost const ReadP perm = perm(1, 2)
 
 // Pure members ignore permission amounts. Thus, explicit permission amounts
 // (including wildcards) in accessibility predicates are rejected in their

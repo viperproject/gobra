@@ -7,7 +7,7 @@
 
 package net
 
-const IPReadP perm = perm(1, 10000)
+ghost const IPReadP perm = perm(1, 10000)
 
 // IP address lengths (bytes).
 const (

@@ -1,0 +1,27 @@
+// Any copyright is dedicated to the Public Domain.
+// http://creativecommons.org/publicdomain/zero/1.0/
+
+package pkg
+
+// `0p` grants no access, and `0p` and `1p` are different permission amounts
+
+requires acc(x, 0p)
+func noAccess(x *int) {
+	//:: ExpectedOutput(assignment_error:permission_error)
+	*x = 1
+}
+
+requires p >= 0p
+requires acc(x, p)
+func maybeAccess(x *int, ghost p perm) (res int) {
+	//:: ExpectedOutput(assignment_error:permission_error)
+	res = *x
+}
+
+ghost
+decreases
+func distinct() {
+	assert 1p == writePerm
+	//:: ExpectedOutput(assert_error:assertion_error)
+	assert 1p == 0p
+}

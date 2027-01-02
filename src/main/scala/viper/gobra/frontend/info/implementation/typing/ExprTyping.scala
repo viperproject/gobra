@@ -13,7 +13,7 @@ import viper.gobra.frontend.info.base.SymbolTable.{AdtDestructor, AdtDiscriminat
 import viper.gobra.frontend.info.base.Type.{StringT, _}
 import viper.gobra.frontend.info.base.{SymbolTable => st}
 import viper.gobra.frontend.info.implementation.TypeInfoImpl
-import viper.gobra.util.TypeBounds.{BoundedIntegerKind, UnboundedInteger}
+import viper.gobra.util.TypeBounds.{BoundedIntegerKind, UnboundedInteger, UntypedConstInteger}
 import viper.gobra.util.{Constants, TypeBounds, Violation}
 
 import scala.annotation.nowarn
@@ -273,6 +273,20 @@ trait ExprTyping extends BaseTyping { this: TypeInfoImpl =>
             isExpr(p.arg).out ++
             argWithinBounds
 
+        case (Right(_), Some(fc: ap.FractionalPermConstructor)) =>
+          // perm(num, den) denotes the permission amount num/den. Conceptually, its signature is
+          // `perm(integer, integer) perm`: both arguments must be assignable to `integer`, which
+          // holds for an untyped constant and for every integer kind, since a bounded kind is
+          // implicitly promoted to the mathematical `integer` (see Assignability). Alternatively,
+          // `num` may itself be a permission amount, which is then divided by `den`.
+          val integerT = IntT(UnboundedInteger)
+          val numT = exprType(fc.num)
+          val numOk =
+            if (numT == PermissionT) noMessages
+            else assignableTo.errors(numT, integerT, mayInit)(fc.num)
+          val denOk = assignableTo.errors(exprType(fc.den), integerT, mayInit)(fc.den)
+          isExpr(fc.num).out ++ isExpr(fc.den).out ++ numOk ++ denOk
+
         case (Left(callee), Some(c: ap.FunctionCall)) =>
           val (isOpaque, isMayInit, isImported, isPure, isGhost, opensInvs) = c.callee match {
             case base: ap.Symbolic => base.symb match {
@@ -513,9 +527,12 @@ trait ExprTyping extends BaseTyping { this: TypeInfoImpl =>
           case (_: PAdd, StringT, StringT) => noMessages
           case (_: PAdd | _: PSub | _: PMul | _: PDiv, l, r) if Set(l, r).intersect(Set(UnboundedFloatT, Float32T, Float64T)).nonEmpty =>
             mergeableTypes.errors(l, r)(n)
-          case (_: PAdd | _: PSub | _: PMul | _: PMod | _: PDiv, l, r)
+          case (_: PAdd | _: PSub | _: PMul | _: PMod, l, r)
             if l == PermissionT || r == PermissionT || getTypeFromCtxt(n).contains(PermissionT) =>
               assignableTo.errors(l, PermissionT, mayInit)(n.left) ++ assignableTo.errors(r, PermissionT, mayInit)(n.right)
+          case (_: PDiv, l, r) if l == PermissionT =>
+              // perm / n: divisor must be an integer (PermDiv); do not require it to be perm
+              assignableTo.errors(r, UNTYPED_INT_CONST, mayInit)(n.right)
           case (op @ (_: PAdd | _: PSub | _: PMul | _: PMod | _: PDiv | _: PBitAnd | _: PBitOr | _: PBitXor | _: PBitClear), l, r) =>
             val lIsInteger = assignableTo.errors(l, UNTYPED_INT_CONST, mayInit)(n.left)
             val rIsInteger = assignableTo.errors(r, UNTYPED_INT_CONST, mayInit)(n.right)
@@ -557,7 +574,7 @@ trait ExprTyping extends BaseTyping { this: TypeInfoImpl =>
                   val lowerBound = error(n.right, s"constant ${n.right} overflows uint", v < 0)
                   val nBits = underlyingType(exprOrTypeType(n.left)) match {
                     case IntT(t: BoundedIntegerKind) => t.nbits
-                    case IntT(UnboundedInteger) => MAX_SHIFT
+                    case IntT(UnboundedInteger | UntypedConstInteger) => MAX_SHIFT
                     case t => violation(s"unexpected type $t")
                   }
                   val upperBound = error(n.right, s"shift count ${n.right} too large for type ${exprOrTypeType(n.left)}", v > nBits)
@@ -778,6 +795,7 @@ trait ExprTyping extends BaseTyping { this: TypeInfoImpl =>
 
     case n: PInvoke => (exprOrType(n.base), resolve(n)) match {
       case (Right(_), Some(p: ap.Conversion)) => typeSymbType(p.typ)
+      case (Right(_), Some(_: ap.FractionalPermConstructor)) => PermissionT
       case (Left(_), Some(_: ap.PredExprInstance)) =>
         // a PInvoke on a predicate expression instance must fully apply the predicate arguments
         AssertionT
@@ -1132,14 +1150,14 @@ trait ExprTyping extends BaseTyping { this: TypeInfoImpl =>
 
       case PBitNegation(op) => exprOrTypeType(op)
 
+      case PShiftLeft(left, _) => exprOrTypeType(left)
+      case PShiftRight(left, _) => exprOrTypeType(left)
+
+      // a permission amount divided by an integer is a permission amount (PermDiv)
+      case PDiv(left, _) if exprOrTypeType(left) == PermissionT => PermissionT
+
       case bExpr: PBinaryExp[_, _] =>
-        bExpr match {
-          case _: PShiftLeft | _: PShiftRight => exprOrTypeType(bExpr.left)
-          case _ =>
-            val typeLeft = exprOrTypeType(bExpr.left)
-            val typeRight = exprOrTypeType(bExpr.right)
-            typeMerge(typeLeft, typeRight).getOrElse(UnknownType)
-        }
+        typeMerge(exprOrTypeType(bExpr.left), exprOrTypeType(bExpr.right)).getOrElse(UnknownType)
 
       case e => violation(s"unexpected expression $e while type-checking integer expressions.")
     }
@@ -1204,7 +1222,8 @@ trait ExprTyping extends BaseTyping { this: TypeInfoImpl =>
     underlyingType(exprType(expr.exp)) match {
       case _: ArrayT | _: SliceT | _: GhostSliceT | StringT | _: VariadicT | _: MapT => INT_TYPE
       case ActualPointerT(_: ArrayT) => INT_TYPE
-      case _: SequenceT | _: SetT | _: MultisetT | _: MathMapT | _: AdtT => UNTYPED_INT_CONST
+      // Ghost collection sizes are mathematical integers (ghost values, not constants).
+      case _: SequenceT | _: SetT | _: MultisetT | _: MathMapT | _: AdtT => IntT(UnboundedInteger)
       case t => violation(s"unexpected argument ${expr.exp} of type $t passed to len")
     }
 

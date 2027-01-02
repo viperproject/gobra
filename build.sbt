@@ -55,7 +55,10 @@ lazy val gobra = (project in file("."))
       // Gobra's own sources must compile without warnings. Note that this only applies to this
       // project, i.e. the sources of the imported projects (silver, silicon, carbon, and
       // viperserver) may still produce warnings.
-      "-Werror"
+      "-Werror",
+      // The internal nodes `FullPerm` and `NoPerm` are deprecated but still used. Until all uses are
+      // migrated, these deprecations are only summarized instead of being treated as errors.
+      "-Wconf:cat=deprecation&origin=viper\\.gobra\\.ast\\.internal\\.(FullPerm|NoPerm):is"
     ),
 
     javacOptions := Seq("-encoding", "UTF-8"),

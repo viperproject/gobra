@@ -6,12 +6,12 @@
 
 package viper.gobra
 
-import java.io.File
 import java.nio.file.Path
 import ch.qos.logback.classic.Level
 import org.bitbucket.inkytonik.kiama.util.Source
 import org.rogach.scallop.exceptions.ValidationFailure
 import org.rogach.scallop.throwError
+import viper.gobra.frontend.PackageResolver.getPackageClause
 import viper.gobra.frontend.Source.FromFileSource
 import viper.gobra.frontend.{Config, PackageInfo, ScallopGobraConfig, Source}
 import viper.gobra.reporting.{NoopReporter, ParserError}
@@ -36,11 +36,11 @@ class GobraPackageTests extends GobraTests {
   override def buildTestInput(file: Path, prefix: String): DefaultAnnotatedTestInput = {
     // get package clause of file and collect all other files belonging to this package:
     val input = for {
-      pkgName <- getPackageClause(file.toFile)
+      pkgName <- getPackageClause(FromFileSource(file))
       currentDir = file.getParent.toFile
       samePkgFiles = currentDir.listFiles
         .filter(_.isFile)
-        .map(f => (f, getPackageClause(f)))
+        .map(f => (f, getPackageClause(FromFileSource(f.toPath))))
         .filter { case (_, clause) => clause.contains(pkgName) }
         .map { case (f, _) => f.toPath }
         .sortBy(_.toString)
@@ -89,18 +89,6 @@ class GobraPackageTests extends GobraTests {
         })
       }
     }
-
-  private lazy val pkgClauseRegex = """(?:\/\/.*|\/\*(?:.|\n)*\*\/|package(?:\s|\n)+([a-zA-Z_][a-zA-Z0-9_]*))""".r
-
-  private def getPackageClause(file: File): Option[String] = {
-    val bufferedSource = scala.io.Source.fromFile(file)
-    val content = bufferedSource.mkString
-    bufferedSource.close()
-    // TODO is there a way to perform the regex lazily on the file's content?
-    pkgClauseRegex
-      .findAllMatchIn(content)
-      .collectFirst { case m if m.group(1) != null => m.group(1) }
-  }
 
   protected def createConfig(args: Array[String]): Option[Config] = {
     try {

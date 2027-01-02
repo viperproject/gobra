@@ -305,8 +305,8 @@ object PackageResolver {
     } yield pkgName
   }
 
-  // Multiline comments are matched lazily, meaning it will stop at the earliest encountered '*/'
-  private lazy val pkgClauseRegex = """(?:\/\/.*|\/\*(?:.|\n)*?\*\/|package(?:\s|\n)+([a-zA-Z_][a-zA-Z0-9_]*))""".r
+  // Only block comments may span lines. Match them lazily to stop at the first '*/'.
+  private lazy val pkgClauseRegex = """(?:\/\/.*|\/\*(?s:.*?)\*\/|package(?:\s|\n)+([a-zA-Z_][a-zA-Z0-9_]*))""".r
 
   def getPackageClause(src: Source): Option[String] = {
 

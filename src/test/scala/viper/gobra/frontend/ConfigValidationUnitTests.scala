@@ -8,6 +8,7 @@ package viper.gobra.frontend
 
 import org.scalatest.funsuite.AnyFunSuite
 import org.scalatest.matchers.should.Matchers
+import viper.gobra.reporting.FileWriterReporter
 
 class ConfigValidationUnitTests extends AnyFunSuite with Matchers {
   private val swapFile = "src/test/resources/regressions/examples/swap.gobra"
@@ -16,6 +17,12 @@ class ConfigValidationUnitTests extends AnyFunSuite with Matchers {
     new ScallopGobraConfig(args).config match {
       case Left(errors) => errors.map(_.message)
       case Right(_) => fail(s"expected a config error for arguments ${args.mkString(" ")}")
+    }
+
+  private def reporter(args: String*): FileWriterReporter =
+    new ScallopGobraConfig(args ++ Seq("-i", swapFile)).config.map(_.reporter) match {
+      case Right(r: FileWriterReporter) => r
+      case result => fail(s"expected a file writer reporter, got $result")
     }
 
   test("Config: missing input mode is reported as a config error") {
@@ -28,5 +35,17 @@ class ConfigValidationUnitTests extends AnyFunSuite with Matchers {
 
   test("Config: a single input file yields a valid config") {
     new ScallopGobraConfig(Seq("-i", swapFile)).config.isRight should be (true)
+  }
+
+  test("Config: --printSIFVpr enables SIF output independently of --printVpr") {
+    reporter().printSIFVpr should be (false)
+    reporter("--printVpr").printSIFVpr should be (false)
+    val sif = reporter("--printSIFVpr")
+    sif.printSIFVpr should be (true)
+    sif.printVpr should be (false)
+  }
+
+  test("Config: --debug enables SIF output by default") {
+    reporter("--debug").printSIFVpr should be (true)
   }
 }

@@ -1,0 +1,109 @@
+// Any copyright is dedicated to the Public Domain.
+// http://creativecommons.org/publicdomain/zero/1.0/
+
+package termination
+
+// Variants of the knot in `termination-closure-knot.gobra` for pure specs. The closure calls in implementation proofs of
+// pure specs are compared with the measure of the spec as well.
+
+type Box struct {
+	f func(Box) int
+}
+
+requires b.f implements spec1
+ensures false
+decreases emptyLevel()
+pure spec spec1(b Box) (r int)
+
+decreases
+func run() {
+	c := requires b.f implements spec1
+	     ensures false
+	     decreases levelOf(b.f)
+	     pure func rec(b Box) (r int) {
+	         return b.f(b) as spec1
+	     }
+	proof c implements spec1 {
+		//:: ExpectedOutput(pure_function_termination_error)
+		return c(b) as rec
+	}
+	r := c(Box{f: c}) as spec1
+	assert false
+}
+
+ghost
+requires b.f implements spec1
+ensures false
+decreases levelOf(b.f)
+pure func lemma(b Box) (r bool) {
+	return (b.f(b) as spec1) == 0
+}
+
+// the closure is not recursive, but its proof relies on the spec that it is supposed to establish
+decreases
+func runLemma() {
+	c := requires b.f implements spec1
+	     decreases
+	     pure func zero(b Box) (r int) {
+	         return 0
+	     }
+	proof c implements spec1 {
+		//:: ExpectedOutput(pure_function_termination_error)
+		return asserting lemma(b) in c(b) as zero
+	}
+	r := c(Box{f: c}) as spec1
+	assert false
+}
+
+decreases n
+pure spec countdown(n int) (r int)
+
+decreases
+func localMeasures() {
+	c1 := decreases n
+	      pure func same(n int) (r int) {
+	          return n + 1
+	      }
+	proof c1 implements countdown {
+		return c1(n) as same
+	}
+
+	c2 := decreases n + 1
+	      pure func bigger(n int) (r int) {
+	          return n + 1
+	      }
+	proof c2 implements countdown {
+		//:: ExpectedOutput(pure_function_termination_error)
+		return c2(n) as bigger
+	}
+}
+
+// A terminating variant: the spec charges callers with the level of the closure in the box.
+
+type Box2 struct {
+	f func(int) int
+}
+
+requires b.f implements countdown
+decreases levelOf(b.f)
+pure spec spec2(b Box2) (r int)
+
+decreases
+func run2() (r int) {
+	c := decreases
+	     pure func id(n int) (r int) {
+	         return n
+	     }
+	proof c implements countdown {
+		return c(n) as id
+	}
+	d := requires b.f implements countdown
+	     decreases levelOf(b.f)
+	     pure func callBox(b Box2) (r int) {
+	         return b.f(5) as countdown
+	     }
+	proof d implements spec2 {
+		return d(b) as callBox
+	}
+	return d(Box2{f: c}) as spec2
+}

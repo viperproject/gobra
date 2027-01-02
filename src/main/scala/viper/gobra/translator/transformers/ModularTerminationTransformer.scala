@@ -16,7 +16,7 @@ import viper.silver.plugin.standard.termination.{DecreasesClause, DecreasesSpeci
 import viper.silver.plugin.standard.termination.transformation.{DecreasesCheck, ExpTransformer, ExpressionContext, NestedPredicates, ProgramManager, ReasonTrafoFactory}
 import viper.silver.verifier.AbstractError
 import viper.silver.verifier.errors.ErrorNode
-import viper.silver.verifier.errors.AssertFailed
+import viper.silver.verifier.errors.{AssertFailed, AssignmentFailed, FoldFailed, Internal, UnfoldFailed}
 import viper.silver.{ast => vpr}
 
 /**
@@ -181,8 +181,12 @@ object ModularTerminationTransformer {
     }
   }
 
-  /** Attached to the loop encoding a closure implementation proof; `tuple` is the measure of the implemented spec. */
-  case class ClosureProofTermination(tuple: DecreasesTuple) extends vpr.Info {
+  /**
+    * Attached to the body of a closure implementation proof; `tuple` is the measure of the implemented spec, and `pureSpec`
+    * states whether the spec is pure. Closure calls through pure specs are function applications, which are only compared
+    * with the measure of the spec if the spec is pure.
+    */
+  case class ClosureProofTermination(tuple: DecreasesTuple, pureSpec: Boolean) extends vpr.Info {
     override val comment: Seq[String] = Nil
     override val isCached: Boolean = false
   }
@@ -253,9 +257,32 @@ private class ModularTerminationChecks(override val program: vpr.Program, overri
         val checked = addCallChecks(body, callerTuple.tupleExpressions.map(vpr.Old(_)()), callerTuple.condition.map(vpr.Old(_)()))
         val withNested = if (containsPredicateInstances(spec.spec)) addNestedPredicateInformation.execute[vpr.Seqn](checked) else checked
         m.copy(body = Some(withNested))(m.pos, m.info, m.errT)
+      case Some(body) if !spec.imported =>
+        // The termination of this member is not checked (it may not terminate, or its termination is assumed). Callers of
+        // a closure rely on the closure implementation proofs nevertheless, no matter in which member they occur.
+        m.copy(body = Some(addClosureProofChecks(body)))(m.pos, m.info, m.errT)
       case _ => m
     }
     withChecks.copy(pres = hideLeveledMeasure(spec, withChecks.pres))(m.pos, m.info, m.errT)
+  }
+
+  private def closureProof(s: vpr.Seqn): Option[ClosureProofTermination] = s.info.getUniqueInfo[ClosureProofTermination]
+
+  /** Adds termination checks to the closure implementation proofs in `body` only. */
+  private def addClosureProofChecks(body: vpr.Seqn): vpr.Seqn =
+    body.transform({ case s: vpr.Seqn if closureProof(s).isDefined => checkClosureProof(s, closureProof(s).get) }, Traverse.TopDown)
+
+  /** Compares the calls in the body of a closure implementation proof with the measure of the implemented spec. */
+  private def checkClosureProof(body: vpr.Seqn, proof: ClosureProofTermination): vpr.Seqn = {
+    val (tuple, condition) = (proof.tuple.tupleExpressions, proof.tuple.condition)
+    // the body of the proof starts in the pre-state of the spec
+    val snapshots = tuple.map(e => vpr.LocalVarDecl(uniqueName("proof_measure"), e.typ)(e.pos, e.info, e.errT))
+    val assignments = snapshots.zip(tuple).map { case (v, e) => vpr.LocalVarAssign(v.localVar, e)(e.pos, e.info, e.errT) }
+    val unmarked = body.copy()(body.pos, body.info.removeUniqueInfo[ClosureProofTermination], body.errT)
+    val withFunctionChecks = if (proof.pureSpec) addFunctionCallChecks(unmarked, snapshots.map(_.localVar), condition) else unmarked
+    val checked = addCallChecks(withFunctionChecks, snapshots.map(_.localVar), condition)
+    val withNested = if (containsPredicateInstances(DecreasesSpecification(Some(proof.tuple), None, None))) addNestedPredicateInformation.execute[vpr.Seqn](checked) else checked
+    vpr.Seqn(assignments :+ withNested, snapshots)(body.pos, unmarked.info, body.errT)
   }
 
   /**
@@ -267,15 +294,6 @@ private class ModularTerminationChecks(override val program: vpr.Program, overri
     def goSeqn(seqn: vpr.Seqn): vpr.Seqn = vpr.Seqn(seqn.ss.map(go), seqn.scopedSeqnDeclarations)(seqn.pos, seqn.info, seqn.errT)
 
     def go(stmt: vpr.Stmt): vpr.Stmt = stmt match {
-      case w: vpr.While if w.info.getUniqueInfo[ClosureProofTermination].isDefined =>
-        // calls in closure implementation proofs are compared with the measure of the implemented spec
-        val proofTuple = w.info.getUniqueInfo[ClosureProofTermination].get.tuple
-        val snapshots = proofTuple.tupleExpressions.map(e => vpr.LocalVarDecl(uniqueName("proof_measure"), e.typ)(e.pos, e.info, e.errT))
-        val assignments = snapshots.zip(proofTuple.tupleExpressions).map { case (v, e) => vpr.LocalVarAssign(v.localVar, e)(e.pos, e.info, e.errT) }
-        val checkedBody = addCallChecks(w.body, snapshots.map(_.localVar), proofTuple.condition)
-        val newBody = vpr.Seqn(assignments :+ checkedBody, snapshots)(w.body.pos, w.body.info, w.body.errT)
-        w.copy(body = newBody)(w.pos, w.info.removeUniqueInfo[ClosureProofTermination], w.errT)
-
       case w: vpr.While =>
         val errTrafo = vpr.ErrTrafo({
           case AssertFailed(_, r, c) => MethodTerminationError(w, r, c)
@@ -287,6 +305,8 @@ private class ModularTerminationChecks(override val program: vpr.Program, overri
           ReasonTrafoFactory(w).generateTerminationConditionFalse(w))
         vpr.Seqn(Seq(loopTerminates, w.copy(body = goSeqn(w.body))(w.pos, w.info, w.errT)), Nil)(w.pos, vpr.NoInfo, vpr.NodeTrafo(w))
       case i: vpr.If => i.copy(thn = goSeqn(i.thn), els = goSeqn(i.els))(i.pos, i.info, i.errT)
+      // calls in closure implementation proofs are compared with the measure of the implemented spec
+      case seqn: vpr.Seqn if closureProof(seqn).isDefined => checkClosureProof(seqn, closureProof(seqn).get)
       case seqn: vpr.Seqn => goSeqn(seqn)
       case p: vpr.Package => p.copy(proofScript = goSeqn(p.proofScript))(p.pos, p.info, p.errT)
 
@@ -308,6 +328,63 @@ private class ModularTerminationChecks(override val program: vpr.Program, overri
         }
 
       case other => other
+    }
+
+    goSeqn(body)
+  }
+
+  /**
+    * Adds termination checks before every statement in `body` for the function applications in the statement. In ordinary
+    * method bodies, these checks are not needed: functions cannot call methods, so calls of functions are never part of
+    * a cycle through the method. A proof that a closure implements a pure spec, however, justifies applications of the
+    * function encoding the calls through the spec, which the functions applied in the proof may apply in turn.
+    */
+  private def addFunctionCallChecks(body: vpr.Seqn, callerTuple: Seq[vpr.Exp], callerCondition: Option[vpr.Exp]): vpr.Seqn = {
+    // The checks unfold the predicates that are unfolded by expressions in `stmt`. If this fails, the expressions are not
+    // well-defined, which is an error of `stmt`. (The checks cannot be performed after `stmt`, as they would then assume the
+    // postconditions of the functions whose termination they check.)
+    def withErrorsOf(stmt: vpr.Stmt, checks: vpr.Stmt): vpr.Stmt = {
+      val errT = vpr.ErrTrafo({
+        case UnfoldFailed(_, r, c) => stmt match {
+          case a: vpr.AbstractAssign => AssignmentFailed(a, r, c)
+          case a: vpr.Assert => AssertFailed(a, r, c)
+          case f: vpr.Fold => FoldFailed(f, r, c)
+          case u: vpr.Unfold => UnfoldFailed(u, r, c)
+          case other => Internal(other, r, c)
+        }
+      })
+      // `transform` would keep the original (empty) metadata of the nodes
+      def go(s: vpr.Stmt): vpr.Stmt = s match {
+        case u: vpr.Unfold => vpr.Unfold(u.acc)(stmt.pos, stmt.info, errT)
+        case seqn: vpr.Seqn => goSeqn(seqn)
+        case i: vpr.If => vpr.If(i.cond, goSeqn(i.thn), goSeqn(i.els))(i.pos, i.info, i.errT)
+        case other => other
+      }
+      def goSeqn(seqn: vpr.Seqn): vpr.Seqn = vpr.Seqn(seqn.ss.map(go), seqn.scopedSeqnDeclarations)(seqn.pos, seqn.info, seqn.errT)
+      go(checks)
+    }
+
+    def checked(stmt: vpr.Stmt, exps: Seq[vpr.Exp]): vpr.Stmt = {
+      val context = CallerContext(callerTuple, callerCondition, contract = false)
+      val checks = Simplifier.simplify(vpr.Seqn(exps.map(transformExp(_, context, inhaleExp = false)), Nil)(): vpr.Stmt)
+      if (!checks.existsDefined { case _: vpr.Assert => }) stmt
+      else {
+        // the checks also modify the state (e.g., they unfold predicates), so their branch has to be closed in any case
+        val scoped = vpr.Seqn(Seq(withErrorsOf(stmt, checks)), context.conditionInEx.toSeq)(stmt.pos)
+        vpr.Seqn(Seq(checkInDeadBranch(Seq(scoped), stmt), stmt), Nil)(stmt.pos, vpr.NoInfo, vpr.NodeTrafo(stmt))
+      }
+    }
+
+    def goSeqn(seqn: vpr.Seqn): vpr.Seqn = vpr.Seqn(seqn.ss.map(go), seqn.scopedSeqnDeclarations)(seqn.pos, seqn.info, seqn.errT)
+
+    def go(stmt: vpr.Stmt): vpr.Stmt = stmt match {
+      case seqn: vpr.Seqn => goSeqn(seqn)
+      case i: vpr.If => checked(i.copy(thn = goSeqn(i.thn), els = goSeqn(i.els))(i.pos, i.info, i.errT), Seq(i.cond))
+      case w: vpr.While => checked(w.copy(body = goSeqn(w.body))(w.pos, w.info, w.errT), w.cond +: w.invs)
+      // the arguments of predicates are not visited by `transformExp`
+      case f: vpr.Fold => checked(f, f.acc.loc.args :+ f.acc.perm)
+      case u: vpr.Unfold => checked(u, u.acc.loc.args :+ u.acc.perm)
+      case other => checked(other, other.subnodes.collect { case e: vpr.Exp => e })
     }
 
     goSeqn(body)
@@ -607,14 +684,17 @@ private class ModularTerminationChecks(override val program: vpr.Program, overri
    * Checks for functions.
    */
 
-  /** `contract` is true for the checks of the calls in the contract of `function`. */
-  private case class FunctionContext(function: vpr.Function, callerTuple: Seq[vpr.Exp], callerCondition: Option[vpr.Exp], contract: Boolean) extends ExpressionContext {
+  /**
+    * The measure with which the function applications in an expression are compared. `contract` is true for the checks of
+    * the calls in the contract of a function.
+    */
+  private case class CallerContext(callerTuple: Seq[vpr.Exp], callerCondition: Option[vpr.Exp], contract: Boolean) extends ExpressionContext {
     override val conditionInEx: Option[vpr.LocalVarDecl] = Some(vpr.LocalVarDecl(uniqueName("condInEx"), vpr.Bool)())
   }
 
   override def transformExp(e: vpr.Exp, c: ExpressionContext, inhaleExp: Boolean): vpr.Stmt = (e, c) match {
     case (_: DecreasesClause, _) => EmptyStmt
-    case (call: vpr.FuncApp, context: FunctionContext) =>
+    case (call: vpr.FuncApp, context: CallerContext) =>
       val argChecks = call.args.map(transformExp(_, context, inhaleExp = false))
       val callee = program.findFunction(call.funcname)
       val substitution: Map[vpr.LocalVar, vpr.Exp] = callee.formalArgs.map(_.localVar).zip(call.args).toMap
@@ -649,12 +729,12 @@ private class ModularTerminationChecks(override val program: vpr.Program, overri
     val oldCondition = tuple.condition.map(vpr.Old(_)())
 
     val bodyCheck = f.body.flatMap { body =>
-      val context = FunctionContext(f, oldTuple, oldCondition, contract = false)
+      val context = CallerContext(oldTuple, oldCondition, contract = false)
       method("body", pres, transformExp(body, context, inhaleExp = false), context.conditionInEx.toSeq)
     }
 
     val postsCheck = if (posts.isEmpty) None else {
-      val context = FunctionContext(f, oldTuple, oldCondition, contract = true)
+      val context = CallerContext(oldTuple, oldCondition, contract = true)
       val result = vpr.LocalVarDecl(uniqueName("$result"), f.typ)()
       val conjunction = posts.map(_.transform({ case vpr.Result(_) => result.localVar }, Traverse.BottomUp)).reduce[vpr.Exp](vpr.And(_, _)())
       method("posts", pres, transformExp(conjunction, context, inhaleExp = false), result +: context.conditionInEx.toSeq)
@@ -662,7 +742,7 @@ private class ModularTerminationChecks(override val program: vpr.Program, overri
 
     // in preconditions, the caller's measure is evaluated at the call, as the precondition is not yet established
     val presCheck = if (pres.isEmpty) None else {
-      val context = FunctionContext(f, tuple.tupleExpressions, tuple.condition, contract = true)
+      val context = CallerContext(tuple.tupleExpressions, tuple.condition, contract = true)
       val conjunction = pres.reduce[vpr.Exp](vpr.And(_, _)())
       method("pres", Seq.empty, transformExp(conjunction, context, inhaleExp = true), context.conditionInEx.toSeq)
     }

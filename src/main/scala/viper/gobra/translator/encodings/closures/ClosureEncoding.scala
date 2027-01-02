@@ -183,18 +183,19 @@ class ClosureEncoding extends LeafTypeEncoding {
         whileStmt <- for {
           numIterationsGT0 <- ctx.assertion(in.ExprAssertion(in.GreaterCmp(numIterations, in.IntLit(0)(src))(src))(src))
           inhalePres <- inhalePres
-          body <- ctx.statement(proof.body)
+          proofBody <- ctx.statement(proof.body)
+          specMeasures <- cl.sequence(proof.terminationMeasures.map(ctx.assertion))
+          // calls in the proof are compared with the termination measure of the spec (see [[ModularTerminationTransformer]])
+          bodyInfo = specMeasures.collectFirst { case t: termination.DecreasesTuple =>
+            ModularTerminationTransformer.ClosureProofTermination(TerminationEncoding.toClosureProofMeasure(t).asInstanceOf[termination.DecreasesTuple], isPureSpec(proof.spec)(ctx))
+          }.fold(info)(vpr.MakeInfoPair(_, info))
+          body = vu.seqn(Vector(proofBody))(pos, bodyInfo, errT)
           exhalePosts <- exhalePosts
           decreaseNumIterations <- ctx.statement(in.SingleAss(in.Assignee(numIterations), in.Sub(numIterations, in.IntLit(1)(src))(src))(src))
           whileBody = vu.seqn(Vector(inhalePres, body, exhalePosts, decreaseNumIterations))(pos, info, errT)
           invNumIterationsIsLow <- ctx.expression(in.Low(numIterations)(src))
           terminationMeasure <- ctx.assertion(in.NonItfTupleTerminationMeasure(Vector(numIterations), None)(src))
-          specMeasures <- cl.sequence(proof.terminationMeasures.map(ctx.assertion))
-          // calls in the proof are compared with the termination measure of the spec (see [[ModularTerminationTransformer]])
-          proofInfo = specMeasures.collectFirst { case t: termination.DecreasesTuple =>
-            ModularTerminationTransformer.ClosureProofTermination(TerminationEncoding.toClosureProofMeasure(t).asInstanceOf[termination.DecreasesTuple])
-          }.fold(info)(vpr.MakeInfoPair(_, info))
-        } yield vpr.While(numIterationsGT0, Seq(invNumIterationsIsLow, terminationMeasure), whileBody)(pos, proofInfo, errT)
+        } yield vpr.While(numIterationsGT0, Seq(invNumIterationsIsLow, terminationMeasure), whileBody)(pos, info, errT)
         assumeFalse = vpr.Assume(vpr.FalseLit()(pos, info, errT))(pos, info, errT)
         ifThen = vu.seqn(Vector(assignNumIterations, assumeNumIterLow, whileStmt, assumeFalse))(pos, info, errT)
         ifElse = vu.nop(pos, info, errT)
@@ -203,5 +204,10 @@ class ClosureEncoding extends LeafTypeEncoding {
       assumeImplements = vpr.Assume(implementsAssertion)(pos, info, errT)
       _ <- cl.errorT(failedExhale)
     } yield vu.seqn(Vector(assumeNdLow, ifStmt, assumeImplements))(pos, info, errT)
+  }
+
+  private def isPureSpec(spec: in.ClosureSpec)(ctx: Context): Boolean = spec.func match {
+    case p: in.FunctionProxy => ctx.table.lookup(p).isInstanceOf[in.PureFunction]
+    case p: in.FunctionLitProxy => ctx.table.lookup(p).isInstanceOf[in.PureFunctionLit]
   }
 }

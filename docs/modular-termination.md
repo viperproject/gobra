@@ -338,6 +338,10 @@ specs.
 * A call `c(args) as s` is charged at `s`'s level, `levelOf(c) + dyn`.
 * The body of a literal is checked at `{lit} + dyn`.
 * `proof c implements s` checks (IMPL): the calls in the proof body are compared with the measure of `s`.
+  This check does not depend on the member containing the proof: it is also performed in members without a measure or
+  with `decreases _`, because the callers of `c` rely on it. If `s` is pure, the closure call in the proof is a
+  function application, so all function applications in the proof body are checked. Otherwise, a helper function used
+  in the proof could call `c` via `s` and thus rely on the fact being proven.
 
 **Landin's knot (#1106) is rejected without a syntactic ban.** Storing a closure in the heap and calling
 it from itself would need `levelOf(c) < levelOf(c)`:
@@ -507,8 +511,8 @@ has to show `R < {a}`, typically by transitivity.
 
 **Interfaces and closures.** Implementation proofs turn the strict check at their call into `≤` through
 the last tuple element: `NonItfMethodMeasure < ProofMeasure < ItfMethodMeasure < ClosureProofMeasure`.
-Closure implementation proofs carry the spec's tuple, ending in `ClosureProofMeasure`, on the proof's
-encoding loop. Their single call may therefore be an interface call at the spec's level.
+Closure implementation proofs carry the spec's tuple, ending in `ClosureProofMeasure`, on the
+encoding of the proof body. Their single call may therefore be an interface call at the spec's level.
 
 **Pruning.** Many leveled measures are encoded but then hidden from the plugin and never used by a
 check. Atoms that the final program does not reference are removed together with the order facts about
@@ -537,6 +541,8 @@ With all facts in one domain, chopping the router took longer than 30 minutes.
 |---|---|
 | `termination-import-cycle/` | #1105 across packages |
 | `termination-closure-knot.gobra` | #1106 and a terminating variant |
+| `termination-closure-knot-pure.gobra` | the knot with pure specs, also hidden in a helper used by the proof |
+| `termination-closure-proof-nonterminating-member.gobra` | closure proofs in members whose termination is not checked |
 | `termination-levels-wrappers.gobra` | wrappers via `TerminationLevel` |
 | `termination-levels-explicit.gobra` | explicit levels for arguments that call each other |
 | `termination-levels-mutual.gobra` | [JBK] Fig. 14 |

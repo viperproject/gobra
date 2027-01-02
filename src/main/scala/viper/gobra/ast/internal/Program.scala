@@ -641,7 +641,9 @@ sealed trait Permission extends Expr {
   override def typ: Type = PermissionT(Addressability.rValue)
 }
 
+@deprecated("use PermLit(1, 1) instead")
 case class FullPerm(info: Source.Parser.Info) extends Permission
+@deprecated("use PermLit(0, 1) instead")
 case class NoPerm(info: Source.Parser.Info) extends Permission
 case class FractionalPerm(left: Expr, right: Expr)(val info: Source.Parser.Info) extends Permission
 case class PermConstructorFromInt(num: Expr, den: Expr)(val info: Source.Parser.Info) extends Permission

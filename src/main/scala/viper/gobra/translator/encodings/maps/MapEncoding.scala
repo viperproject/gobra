@@ -45,8 +45,16 @@ import viper.silver.{ast => vpr}
   *
   *    field underlyingMapField: Map[K, V]
   *
+  *    // In contrast to Viper's d[k], this function is total: absent keys are mapped to the zero value of V.
+  *    function mapLookup(d: Map[K, V], k: K): V
+  *      decreases _
+  *    { k in domain(d) ? d[k] : [ dflt(V) ] }
+  *
+  *    // The postcondition introduces `mapLookup` terms for the lookups performed by Viper's own axioms,
+  *    // e.g., for the key that is the witness of a value being in the range of a map.
   *    function mapContents(m: Ref): Map[K, V]
   *      requires m != null ==> acc(m.underlyingMapField, wildcard)
+  *      ensures  forall k: K :: { result[k] } k in domain(result) ==> mapLookup(result, k) == result[k]
   *      decreases _
   *    { m == null ? Map() : m.underlyingMapField }
   *
@@ -64,22 +72,15 @@ import viper.silver.{ast => vpr}
   *      requires acc(m.underlyingMapField)
   *      ensures  acc(m.underlyingMapField)
   *      ensures  mapContents(m) == old(mapContents(m))[k := v]
+  *      // follows from the previous postcondition, but is necessary to relate the lookups performed
+  *      // after the update to the ones performed before
+  *      ensures  forall j: K :: { mapLookup(mapContents(m), j) }
+  *        mapLookup(mapContents(m), j) == (j == k ? v : mapLookup(old(mapContents(m)), j))
   *      decreases _
   *
   *    // The methods are specified in terms of `mapContents` because that is the function that assertions
   *    // about a map mention. Specifying them in terms of the field instead would prevent quantified
   *    // assertions about a map from being instantiated after an update.
-  *
-  *    domain MapLookup {
-  *      // in contrast to Viper's d[k], total: absent keys are mapped to the zero value of V
-  *      function mapLookup(d: Map[K, V], k: K): V
-  *
-  *      axiom { forall d, k :: { mapLookup(d, k) } { d[k] }
-  *        mapLookup(d, k) == (k in domain(d) ? d[k] : [ dflt(V) ]) }
-  *
-  *      axiom { forall d, k, v, j :: { mapLookup(d[k := v], j) }
-  *        mapLookup(d[k := v], j) == (j == k ? v : mapLookup(d, j)) }
-  *    }
   *
   * Every read of a map is an operation on the mathematical map `mapContents(m)`. As neither the case
   * distinction on `nil` nor the one on the presence of a key occurs in the encoding of an
@@ -360,7 +361,7 @@ class MapEncoding extends LeafTypeEncoding {
       for {
         contents <- mapContents(m, keys, values)(l)(ctx)
         vIdx <- ctx.expression(idx)
-      } yield vpr.DomainFuncApp(members(keys, values)(ctx).lookup, Seq(contents, vIdx), Map.empty)(pos, info, errT)
+      } yield vpr.FuncApp(members(keys, values)(ctx).lookup, Seq(contents, vIdx))(pos, info, errT)
     case _ => Violation.violation(s"expected a map lookup, but got $l")
   }
 
@@ -381,7 +382,7 @@ class MapEncoding extends LeafTypeEncoding {
                                  alloc: vpr.Method,
                                  allocLit: vpr.Method,
                                  update: vpr.Method,
-                                 lookup: vpr.DomainFunc,
+                                 lookup: vpr.Function,
                                )
 
   private def members(keys: in.Type, values: in.Type)(ctx: Context): MapMembers = {
@@ -410,6 +411,23 @@ class MapEncoding extends LeafTypeEncoding {
       def terminates: vpr.Exp =
         synthesized(termination.DecreasesWildcard(None))("This member is assumed to terminate")
 
+      val lookup = vpr.Function(
+        name = name("mapLookup"),
+        formalArgs = Seq(d, k),
+        typ = valueT,
+        pres = Seq(terminates),
+        posts = Seq.empty,
+        body = Some(vpr.CondExp(
+          vpr.AnySetContains(k.localVar, vpr.MapDomain(d.localVar)())(),
+          vpr.MapLookup(d.localVar, k.localVar)(),
+          dflt
+        )())
+      )()
+      def lookupApp(contents: vpr.Exp, key: vpr.LocalVarDecl): vpr.Exp =
+        vpr.FuncApp(lookup, Seq(contents, key.localVar))()
+
+      val result = vpr.Result(contentsT)()
+      val resultLookup = vpr.MapLookup(result, k.localVar)()
       val contents = vpr.Function(
         name = name("mapContents"),
         formalArgs = Seq(m),
@@ -418,7 +436,14 @@ class MapEncoding extends LeafTypeEncoding {
           vpr.Implies(vpr.NeCmp(m.localVar, vpr.NullLit()())(), access(m, vpr.WildcardPerm()()))(),
           terminates
         ),
-        posts = Seq.empty,
+        posts = Seq(vpr.Forall(
+          Seq(k),
+          Seq(vpr.Trigger(Seq(resultLookup))()),
+          vpr.Implies(
+            vpr.AnySetContains(k.localVar, vpr.MapDomain(result)())(),
+            vpr.EqCmp(lookupApp(result, k), resultLookup)()
+          )()
+        )()),
         body = Some(vpr.CondExp(vpr.EqCmp(m.localVar, vpr.NullLit()())(), emptyMap, fieldOf(m))())
       )()
       def contentsOf(x: vpr.LocalVarDecl): vpr.Exp = vpr.FuncApp(contents, Seq(x.localVar))()
@@ -434,6 +459,7 @@ class MapEncoding extends LeafTypeEncoding {
       val alloc = allocMethod("allocMap", Seq.empty, emptyMap)
       val allocLit = allocMethod("allocMapLit", Seq(d), d.localVar)
 
+      val oldContents = vpr.Old(contentsOf(m))()
       val update = vpr.Method(
         name = name("updateMap"),
         formalArgs = Seq(m, k, v),
@@ -441,51 +467,22 @@ class MapEncoding extends LeafTypeEncoding {
         pres = Seq(access(m, vpr.FullPerm()()), terminates),
         posts = Seq(
           access(m, vpr.FullPerm()()),
-          vpr.EqCmp(contentsOf(m), vpr.MapUpdate(vpr.Old(contentsOf(m))(), k.localVar, v.localVar)())()
+          vpr.EqCmp(contentsOf(m), vpr.MapUpdate(oldContents, k.localVar, v.localVar)())(),
+          vpr.Forall(
+            Seq(j),
+            Seq(vpr.Trigger(Seq(lookupApp(contentsOf(m), j)))()),
+            vpr.EqCmp(
+              lookupApp(contentsOf(m), j),
+              vpr.CondExp(vpr.EqCmp(j.localVar, k.localVar)(), v.localVar, lookupApp(oldContents, j))()
+            )()
+          )()
         ),
         body = None
       )()
 
-      val domainName = name("MapLookup")
-      val lookup = vpr.DomainFunc(name("mapLookup"), Seq(d, k), valueT)(domainName = domainName)
-      def lookupApp(contents: vpr.Exp, key: vpr.Exp): vpr.Exp =
-        vpr.DomainFuncApp(lookup, Seq(contents, key), Map.empty)()
-      val rawLookup = vpr.MapLookup(d.localVar, k.localVar)()
-      val updated = vpr.MapUpdate(d.localVar, k.localVar, v.localVar)()
-
-      val lookupDefinition = vpr.NamedDomainAxiom(
-        name = name("mapLookupDefinition"),
-        exp = vpr.Forall(
-          Seq(d, k),
-          // The second trigger introduces `mapLookup` terms for the lookups performed by Viper's own
-          // axioms, e.g., for the key that is the witness of a value being in the range of a map.
-          Seq(vpr.Trigger(Seq(lookupApp(d.localVar, k.localVar)))(), vpr.Trigger(Seq(rawLookup))()),
-          vpr.EqCmp(
-            lookupApp(d.localVar, k.localVar),
-            vpr.CondExp(vpr.AnySetContains(k.localVar, vpr.MapDomain(d.localVar)())(), rawLookup, dflt)()
-          )()
-        )()
-      )(domainName = domainName)
-
-      // This axiom follows from the definition but is necessary to relate the lookups performed
-      // after an update to the ones performed before.
-      val lookupUpdate = vpr.NamedDomainAxiom(
-        name = name("mapLookupUpdate"),
-        exp = vpr.Forall(
-          Seq(d, k, v, j),
-          Seq(vpr.Trigger(Seq(lookupApp(updated, j.localVar)))()),
-          vpr.EqCmp(
-            lookupApp(updated, j.localVar),
-            vpr.CondExp(vpr.EqCmp(j.localVar, k.localVar)(), v.localVar, lookupApp(d.localVar, j.localVar))()
-          )()
-        )()
-      )(domainName = domainName)
-
-      val domain = vpr.Domain(domainName, Seq(lookup), Seq(lookupDefinition, lookupUpdate))()
-
       (
         MapMembers(field, contents, alloc, allocLit, update, lookup),
-        Vector(field, contents, alloc, allocLit, update, domain)
+        Vector(field, contents, alloc, allocLit, update, lookup)
       )
     }
 }

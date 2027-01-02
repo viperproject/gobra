@@ -161,3 +161,33 @@ func test14(m map[int]int) {
 	assert forall k int :: { m[k] } k elem m ==> m[k] > 0
 	assert len(n) == 0 && len(l) == 2
 }
+
+requires acc(m)
+ensures acc(m)
+ensures dict(m) == old(dict(m))[k = v]
+func put(m map[int]int, k int, v int) {
+	m[k] = v
+}
+
+// quantified facts survive an update that is only known from a contract
+requires acc(m)
+requires forall t int :: { m[t] } t elem m ==> m[t] > 0
+func test15(m map[int]int, k int) {
+	put(m, k, 1)
+	assert forall t int :: { m[t] } t elem m ==> m[t] > 0
+}
+
+requires acc(m)
+requires forall t int :: { m[t] } m[t] == 0
+func test16(m map[int]int, k int) {
+	put(m, k, 0)
+	assert forall t int :: { m[t] } m[t] == 0
+}
+
+// lookups in `dict(m)` are related to lookups in `m`
+requires acc(m)
+requires forall t int :: { m[t] } t elem m ==> m[t] > 0
+func test17(m map[int]int, k int) {
+	d := dict(m)
+	assert k elem domain(d) ==> d[k] > 0
+}

@@ -48,8 +48,6 @@ class FinalTypeEncoding(te: TypeEncoding) extends TypeEncoding {
   override def low(ctx: Context): (in.Expr, in.Node) ==> CodeWriter[vpr.Exp] = te.low(ctx) orElse expectedMatch("low")
   override def expression(ctx: Context): in.Expr ==> CodeWriter[vpr.Exp] = te.expression(ctx) orElse expectedMatch("expression")
   override def triggerExpr(ctx: Context): in.TriggerExpr ==> CodeWriter[vpr.Exp] = te.triggerExpr(ctx) orElse expectedMatch("trigger expression")
-  /* An alternative trigger encoding is optional, so this one stays partial. */
-  override def triggerExprAlt(ctx: Context): in.TriggerExpr ==> CodeWriter[vpr.Exp] = te.triggerExprAlt(ctx)
   override def assertion(ctx: Context): in.Assertion ==> CodeWriter[vpr.Exp] = te.assertion(ctx) orElse expectedMatch("assertion")
   override def reference(ctx: Context): in.Location ==> CodeWriter[vpr.Exp] = te.reference(ctx) orElse expectedMatch("reference")
   override def addressFootprint(ctx: Context): (in.Location, in.Expr) ==> CodeWriter[vpr.Exp] = te.addressFootprint(ctx) orElse expectedMatch("addressFootprint")

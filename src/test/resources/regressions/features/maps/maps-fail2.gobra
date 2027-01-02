@@ -46,3 +46,23 @@ func test6() {
 	//:: ExpectedOutput(assert_error:key_not_comparable_reason)
 	m2 := map[interface{}]int{ m1: 1 }
 }
+
+requires acc(m, 1/2)
+func test7(m map[int]int) {
+	//:: ExpectedOutput(map_permission_error)
+	m[1] = 2
+}
+
+func test8() {
+	var m map[int]int
+	// assigning to a nil map panics
+	//:: ExpectedOutput(map_permission_error)
+	m[1] = 2
+}
+
+requires acc(m)
+func test9(m map[int]int) {
+	m[1] = 2
+	//:: ExpectedOutput(assert_error:assertion_error)
+	assert false
+}

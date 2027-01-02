@@ -123,3 +123,41 @@ func test10() {
 	assert forall k int :: { k elem m } !(k elem m)
 	assert len(m) == 0
 }
+
+// the zero value of arrays and structs is returned for absent keys
+requires acc(m, _)
+requires !(k elem m)
+func test11(m map[int][2]meta, k int) {
+	assert !m[k][1].inUse
+	assert m[k] == [2]meta{}
+}
+
+// quantified facts survive an update if the values are arrays
+requires acc(m)
+requires forall t int :: { m[t] } m[t][0] == 1
+func test12(m map[int][2]int, k int) {
+	m[k] = [2]int{1, 2}
+	assert forall t int :: { m[t] } m[t][0] == 1
+}
+
+// the contents of a map are a mathematical map
+requires acc(m)
+func test13(m map[int]int) {
+	m[1] = 2
+	assert dict(m) == old(dict(m))[1 = 2]
+	l := map[int]int{1: 2, 3: 4}
+	assert dict(l) == dict[int]int{1: 2, 3: 4}
+	var n map[int]int
+	assert dict(n) == dict[int]int{}
+}
+
+// the contents of a newly allocated map do not affect other maps
+requires acc(m)
+requires forall k int :: { m[k] } k elem m ==> m[k] > 0
+func test14(m map[int]int) {
+	l := map[int]int{1: -1}
+	n := make(map[int]int)
+	l[2] = -1
+	assert forall k int :: { m[k] } k elem m ==> m[k] > 0
+	assert len(n) == 0 && len(l) == 2
+}

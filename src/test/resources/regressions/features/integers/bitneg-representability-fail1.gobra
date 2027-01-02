@@ -1,0 +1,20 @@
+// Any copyright is dedicated to the Public Domain.
+// http://creativecommons.org/publicdomain/zero/1.0/
+
+package integers
+
+// The bit negation ^x of an untyped constant x is the exact value -(x+1), which must be
+// representable in the type it assumes (all rejected by gc).
+
+func bitNegNotRepresentable(v uint8) {
+	//:: ExpectedOutput(type_error)
+	var a uint8 = ^0
+	//:: ExpectedOutput(type_error)
+	var b uint = ^0
+	//:: ExpectedOutput(type_error)
+	var c uint8 = ^(-257)
+	//:: ExpectedOutput(type_error)
+	var d int8 = ^-129
+	//:: ExpectedOutput(type_error)
+	var e uint8 = v & ^1
+}

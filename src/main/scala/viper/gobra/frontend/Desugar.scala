@@ -1636,10 +1636,11 @@ object Desugar extends LazyLogging {
                 case (PIfClause(pre, cond, body), c) =>
                   for {
                     dPre <- maybeStmtD(ctx)(pre)(src)
-                    dCond <- exprD(ctx, info)(cond)
+                    // calling `prelude` guarantees that `dPre` runs before `dCondPre`
+                    (dCondPre, dCond) <- prelude(exprD(ctx, info)(cond))
                     dBody = blockD(ctx, info)(body)
                     els <- seqn(c)
-                  } yield in.Seqn(Vector(dPre, in.If(dCond, dBody, els)(src)))(src)
+                  } yield in.Seqn((dPre +: dCondPre) :+ in.If(dCond, dBody, els)(src))(src)
               }
             ))
 

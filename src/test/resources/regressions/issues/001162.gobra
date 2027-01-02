@@ -1,0 +1,52 @@
+// Any copyright is dedicated to the Public Domain.
+// http://creativecommons.org/publicdomain/zero/1.0/
+
+package issue001162
+
+// Regression test for https://github.com/viperproject/gobra/issues/1162.
+// The statements generated for the condition of an if statement (e.g., calls) used to be
+// emitted before the statements of the if's initializer, thereby violating Go's evaluation order.
+
+requires acc(p)
+ensures acc(p) && *p == 1 && r == 7
+func first(p *int) (r int) {
+	*p = 1
+	return 7
+}
+
+requires acc(p)
+ensures acc(p) && *p == 2 && !r
+func second(p *int, arg int) (r bool) {
+	*p = 2
+	return false
+}
+
+//:: ExpectedOutput(postcondition_error:assertion_error)
+ensures r == 1
+func valueWrong() (r int) {
+	var n@ int
+	if arg := first(&n); second(&n, arg) {
+		return 0
+	}
+	return n
+}
+
+ensures r == 2
+func valueCorrect() (r int) {
+	var n@ int
+	if arg := first(&n); second(&n, arg) {
+		return 0
+	}
+	return n
+}
+
+ensures r == 2
+func valueElseIf() (r int) {
+	var n@ int
+	if false {
+		return 0
+	} else if arg := first(&n); second(&n, arg) {
+		return 0
+	}
+	return n
+}

@@ -15,25 +15,45 @@ import viper.gobra.frontend.info.implementation.TypeInfoImpl
 
 trait Implements { this: TypeInfoImpl =>
 
+  /**
+    * Returns whether a value of type `l` can be converted to the interface type `r`. If so, this introduces the obligation
+    * to prove that `l` implements `r`. This includes the case that `l` is an interface type, since the dynamic type of a
+    * value of type `l` is only known to satisfy the specifications of `l`.
+    */
   def implements(l: Type, r: Type): PropertyResult = underlyingType(r) match {
-    case itf: Type.InterfaceT =>
+    case _: Type.InterfaceT =>
       val valid = syntaxImplements(l, r)
-      if (valid.holds && l != NilType && !itf.isEmpty) {
-        _requiredImplements ++= Set((l, itf))
-      }
+      if (valid.holds) addDemandedImplements(l, r)
       valid
 
     case _ => errorProp()
   }
 
+  /**
+    * Returns whether values of type `l` and values of the interface type `r` may have the same dynamic type. In contrast to
+    * [[implements]], this property is meant for operations that do not convert a value of type `l` to type `r`, such as
+    * comparisons and type assertions. Thus, there is no proof obligation if `l` is an interface type.
+    */
+  def mayShareDynamicType(l: Type, r: Type): PropertyResult = underlyingType(l) match {
+    case _: Type.InterfaceT => syntaxImplements(l, r)
+    case _ => implements(l, r)
+  }
+
+  /** Defined interface types are represented by their underlying type, all other types are represented by themselves. */
+  def implementingType(t: Type): Type = underlyingType(t) match {
+    case itf: Type.InterfaceT => itf
+    case _ => t
+  }
+
   private var _requiredImplements: Set[(Type, Type.InterfaceT)] = Set.empty
-  private var _guaranteedImplements: Set[(Type, Type.InterfaceT)] = Set.empty
+  private var _guaranteedImplements: Set[(Type.InterfaceT, Type.InterfaceT)] = Set.empty
   def localRequiredImplements: Set[(Type, Type.InterfaceT)] = _requiredImplements
-  def localGuaranteedImplements: Set[(Type, Type.InterfaceT)] = _guaranteedImplements
+  /** pairs of an interface type and an interface type that is embedded in it */
+  def localGuaranteedImplements: Set[(Type.InterfaceT, Type.InterfaceT)] = _guaranteedImplements
   def addDemandedImplements(subT: Type, superT: Type): Unit = {
     underlyingType(superT) match {
-      case itf: Type.InterfaceT if !itf.isEmpty && subT != NilType =>
-        _requiredImplements ++= Set((subT, itf))
+      case itf: Type.InterfaceT if !itf.isEmpty && subT != NilType && implementingType(subT) != itf =>
+        _requiredImplements ++= Set((implementingType(subT), itf))
       case _ =>
     }
   }
@@ -50,6 +70,17 @@ trait Implements { this: TypeInfoImpl =>
 
   override def interfaceImplementations: Map[Type.InterfaceT, Set[Type]] = {
     (localRequiredImplements ++ localGuaranteedImplements).groupMap(_._2)(_._1)
+  }
+
+  override def embeddedInterfaces: Map[Type.InterfaceT, Set[Type.InterfaceT]] =
+    localGuaranteedImplements.groupMap(_._1)(_._2)
+
+  override def describeType(t: Type): String = t match {
+    case t: Type.InterfaceT => t.context.getTypeInfo.tree.parent(t.decl) match {
+      case Vector(d: PTypeDef) => d.left.name
+      case _ => t.toString
+    }
+    case _ => t.toString
   }
 
   def syntaxImplements(l: Type, r: Type): PropertyResult = (l, underlyingType(r)) match {

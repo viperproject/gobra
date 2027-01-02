@@ -17,9 +17,9 @@ trait Comparability extends BaseProperty { this: TypeInfoImpl =>
   } {
     case (Single(left), Single(right)) =>
       // The property that two types are comparable does not depend on whether we are in ghost code or not,
-      // unlike assignability. Thus, we explicitly pass 'false' in the calls to 'assignableTo' below to avoid
+      // unlike assignability. Thus, we explicitly pass 'false' in the calls to 'assignableInComparison' below to avoid
       // having to pass 'mayInit' everywhere as a parameter.
-      (assignableTo(left, right, false) || assignableTo(right, left, false)) && ((left, right) match {
+      (assignableInComparison(left, right, false) || assignableInComparison(right, left, false)) && ((left, right) match {
         case (l, r) if comparableType(l) && comparableType(r) => true
         case (NilType, r) if isPointerType(r) => true
         case (l, NilType) if isPointerType(l) => true
@@ -33,9 +33,9 @@ trait Comparability extends BaseProperty { this: TypeInfoImpl =>
   } {
     case (Single(left), Single(right)) =>
       // The property that two types are comparable does not depend on whether we are in ghost code or not,
-      // unlike assignability. Thus, we explicitly pass 'false' in the calls to 'assignableTo' below to avoid
+      // unlike assignability. Thus, we explicitly pass 'false' in the calls to 'assignableInComparison' below to avoid
       // having to pass 'mayInit' everywhere as a parameter.
-      assignableTo(left, right, false) || assignableTo(right, left, false)
+      assignableInComparison(left, right, false) || assignableInComparison(right, left, false)
     case _ => false
   }
 

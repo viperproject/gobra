@@ -1,0 +1,26 @@
+// Any copyright is dedicated to the Public Domain.
+// http://creativecommons.org/publicdomain/zero/1.0/
+
+package interfaceConversionNoProof
+
+// Comparisons of interface values do not convert the operands. Thus, the interfaces do not have to implement each other.
+
+type I interface {
+	ensures r == 1
+	M() (r int)
+}
+
+type J interface {
+	M() (r int)
+}
+
+requires isComparable(i)
+func compare(i I, j J) bool {
+	return i == j
+}
+
+ghost
+decreases
+pure func compareGhost(i I, j J) bool {
+	return i === j
+}

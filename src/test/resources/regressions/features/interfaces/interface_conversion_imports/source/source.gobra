@@ -1,0 +1,20 @@
+// Any copyright is dedicated to the Public Domain.
+// http://creativecommons.org/publicdomain/zero/1.0/
+
+package source
+
+type Base interface {
+	pred Mem()
+	requires Mem()
+	ensures r >= 0
+	decreases
+	pure Len() (r int)
+}
+
+type J interface {
+	Base
+	requires Mem()
+	ensures Mem()
+	decreases
+	Close()
+}

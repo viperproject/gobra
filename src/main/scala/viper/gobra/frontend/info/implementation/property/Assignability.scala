@@ -101,7 +101,16 @@ trait Assignability extends BaseProperty { this: TypeInfoImpl =>
   // In particular, in code that may execute during package initialization, some assignments
   // to interface types are disallowed to guarantee that interface methods that assume the invariant
   // of the package under initialization are never called.
-  lazy val assignableTo: Property[(Type, Type, Boolean)] = createFlatPropertyWithReason[(Type, Type, Boolean)] {
+  lazy val assignableTo: Property[(Type, Type, Boolean)] = assignability(implements)
+
+  /**
+    * Assignability as it is used in comparisons, where operands of an interface type are not converted to the type of the
+    * other operand. Thus, there is no need to prove that one interface type implements the other.
+    */
+  lazy val assignableInComparison: Property[(Type, Type, Boolean)] = assignability(mayShareDynamicType)
+
+  /** `toInterface` determines whether a type is assignable to an interface type. */
+  private def assignability(toInterface: (Type, Type) => PropertyResult): Property[(Type, Type, Boolean)] = createFlatPropertyWithReason[(Type, Type, Boolean)] {
     case (right, left, _) => s"$right is not assignable to $left"
   } {
     case (Single(lst), Single(rst), mayInit) => (lst, rst) match {
@@ -112,13 +121,14 @@ trait Assignability extends BaseProperty { this: TypeInfoImpl =>
       case (l, UNTYPED_INT_CONST) if underlyingType(l).isInstanceOf[IntT] => successProp
       case (UNTYPED_INT_CONST, r) if underlyingType(r).isInstanceOf[FloatT] => successProp
       case (UnboundedFloatT, r) if underlyingType(r).isInstanceOf[FloatT] => successProp
-      case (l, r) if identicalTypes(l, r) => successProp
+      // interface types with identical methods might still have different specifications
+      case (l, r) if identicalTypes(l, r) && !areDistinctInterfaces(l, r) => successProp
       // the go language spec states that a value x of type V is assignable to a variable of type T
       // if V and T have identical underlying types and at least one of V or T is not a defined type
       case (l, r) if !(isDefinedType(l) && isDefinedType(r))
-        && identicalTypes(underlyingType(l), underlyingType(r)) => successProp
+        && identicalTypes(underlyingType(l), underlyingType(r)) && !areDistinctInterfaces(l, r) => successProp
 
-      case (l, r) if underlyingType(r).isInstanceOf[InterfaceT] => implements(l, r)
+      case (l, r) if underlyingType(r).isInstanceOf[InterfaceT] => toInterface(l, r)
       case (ChannelT(le, ChannelModus.Bi), ChannelT(re, _)) if identicalTypes(le, re) => successProp
       case (NilType, r) if isPointerType(r) => successProp
       case (VariadicT(t1), VariadicT(t2)) => assignableTo.result(t1, t2, mayInit)
@@ -359,5 +369,10 @@ trait Assignability extends BaseProperty { this: TypeInfoImpl =>
       case Some(f: ap.FieldSelection) => isMutable(f.base)
       case _ => true
     }
+  }
+
+  private def areDistinctInterfaces(l: Type, r: Type): Boolean = (underlyingType(l), underlyingType(r)) match {
+    case (l: InterfaceT, r: InterfaceT) => l != r
+    case _ => false
   }
 }

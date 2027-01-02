@@ -117,7 +117,7 @@ trait ExternalTypeInfo {
   def localRequiredImplements: Set[(Type, InterfaceT)]
 
   /** returns all subtype relation guaranteed in the current package */
-  def localGuaranteedImplements: Set[(Type, InterfaceT)]
+  def localGuaranteedImplements: Set[(InterfaceT, InterfaceT)]
 
   /** returns all implementation proofs found in the current package */
   def localImplementationProofs: Vector[(Type, InterfaceT, Vector[String], Vector[String])]

@@ -611,7 +611,7 @@ class InterfaceEncoding extends LeafTypeEncoding {
       implicit val tuple3Ordering: Ordering[(in.MPredicateProxy, in.InterfaceT, SortedSet[in.Type])] = Ordering.by(_._1)
 
       val implementedItfNodes = for {
-        (itf, impls) <- ctx.table.getImplementations.toSet
+        (itf, impls) <- ctx.table.getDirectImplementations.toSet
         itfProxy <- ctx.table.lookupMembers(itf).collect{ case m: in.MPredicateProxy => m }
       } yield (itfProxy, itf, impls)
 
@@ -689,7 +689,7 @@ class InterfaceEncoding extends LeafTypeEncoding {
     *
     * function I_F(itf: I, args)
     *   requires [itf != nil: interface{...}] && [PRE]
-    *   //> foreach T that has a proof to implement I:
+    *   //> foreach non-interface type T that has a proof to implement I_F:
     *     ensures  typeOf(itf) == T ==> result == proof_T_I_F(valueOf(itf, T), args)
     *   ensures  [POST]
     */
@@ -700,8 +700,7 @@ class InterfaceEncoding extends LeafTypeEncoding {
 
     val pProxy = Names.InterfaceMethod.origin(p.name)
 
-    val itfT = p.receiver.typ.asInstanceOf[in.InterfaceT]
-    val impls = ctx.table.lookupNonInterfaceImplementations(itfT).toVector
+    val impls = ctx.table.lookupProvenImplementations(pProxy).toVector
     val cases = impls.flatMap(impl => ctx.table.lookup(impl, pProxy.name).map(impl -> _))
 
     val recvDecl = vpr.LocalVarDecl(Names.implicitThis, vprInterfaceType(ctx))(pos, info, errT)
@@ -761,7 +760,7 @@ class InterfaceEncoding extends LeafTypeEncoding {
 
     val pureMethodDummy = ctx.defaultEncoding.pureMethod(in.PureMethod(
       receiver = p.receiver,
-      name = in.MethodProxy(p.superProxy.name, proofName(p.receiver.typ, p.subProxy, p.superProxy))(p.info),
+      name = in.MethodProxy(p.superProxy.name, proofName(implementingType(p.receiver.typ)(ctx), p.subProxy, p.superProxy))(p.info),
       args = p.args,
       results = p.results,
       pres = Vector.empty,
@@ -781,7 +780,7 @@ class InterfaceEncoding extends LeafTypeEncoding {
     }
 
     val (pos, info, errT) = p.vprMeta
-    pureMethodDummy.map(res => res.copy(pres = pres, posts = posts)(pos, info, errT))
+    pureMethodDummy.map(res => res.copy(pres = interfaceReceiverNotNil(p.receiver)(p)(ctx) ++ pres, posts = posts)(pos, info, errT))
   }
 
   /**
@@ -807,7 +806,7 @@ class InterfaceEncoding extends LeafTypeEncoding {
 
     val methodDummy = ctx.defaultEncoding.method(in.Method(
       receiver = p.receiver,
-      name = in.MethodProxy(p.superProxy.name, proofName(p.receiver.typ, p.subProxy, p.superProxy))(p.info),
+      name = in.MethodProxy(p.superProxy.name, proofName(implementingType(p.receiver.typ)(ctx), p.subProxy, p.superProxy))(p.info),
       args = p.args,
       results = p.results,
       pres = Vector.empty,
@@ -829,7 +828,21 @@ class InterfaceEncoding extends LeafTypeEncoding {
     }
 
     val (pos, info, errT) = p.vprMeta
-    methodDummy.map(res => res.copy(pres = pres, posts = posts)(pos, info, errT))
+    methodDummy.map(res => res.copy(pres = interfaceReceiverNotNil(p.receiver)(p)(ctx) ++ pres, posts = posts)(pos, info, errT))
+  }
+
+  /** The precondition that the receiver is not nil, if the receiver of an implementation proof has an interface type. */
+  private def interfaceReceiverNotNil(recv: in.Parameter.In)(src: in.Node)(ctx: Context): Vector[vpr.Exp] = recv.typ match {
+    case ctx.Interface(_) =>
+      val (pos, info: Source.Verifier.Info, errT) = src.vprMeta
+      Vector(utils.receiverNotNil(ctx.variable(recv).localVar)(pos, info, errT)(ctx))
+    case _ => Vector.empty
+  }
+
+  /** Defined interface types are represented by their underlying type in the implements relation. */
+  private def implementingType(t: in.Type)(ctx: Context): in.Type = t match {
+    case ctx.Interface(itf) => in.InterfaceT(itf, Addressability.Exclusive)
+    case _ => t
   }
 
 
@@ -837,6 +850,8 @@ class InterfaceEncoding extends LeafTypeEncoding {
     * Instantiates a condition of a spec from an interface I for an implementation T.
     * 1) The this reference (of type interface) is replaced with a this of type T that is put into an interface
     * 2) Calls to pure methods of the interface are replaced with calls to the proof that T implements the pure method.
+    *
+    * If T is an interface type, the this reference does not have to be put into an interface.
     *
     * returns exp[ this -> tuple2(this, Type(this)); tuple2(this, Type(this)).I_F -> this.proof_T_implements_I_F ]
     * */
@@ -847,7 +862,7 @@ class InterfaceEncoding extends LeafTypeEncoding {
                          otherParameters: Vector[in.Parameter],
                          itfT: in.InterfaceT
                        )(src: in.Node)(ctx: Context): vpr.Exp = {
-    val impl = recv.typ
+    val impl = implementingType(recv.typ)(ctx)
     val vRecvDecls = ctx.variable(recv)
     val vRecv = vRecvDecls.localVar
 
@@ -857,9 +872,14 @@ class InterfaceEncoding extends LeafTypeEncoding {
 
     val itfFuncs = ctx.table.lookupMembers(itfT).collect{ case x: in.MethodProxy if ctx.lookup(x).isInstanceOf[in.PureMethod] => x }
     val matchingFuncs = itfFuncs.map(f => (f, ctx.table.lookup(impl, f.name).get))
-    val nameMap = matchingFuncs.map{ case (itfProxy, implProxy) => (itfProxy.uniqueName, proofName(recv.typ, implProxy, itfProxy)) }.toMap
+      // the members are identical if both interfaces embed the interface that declares the member
+      .filter{ case (itfProxy, implProxy) => itfProxy != implProxy }
+    val nameMap = matchingFuncs.map{ case (itfProxy, implProxy) => (itfProxy.uniqueName, proofName(impl, implProxy, itfProxy)) }.toMap
 
-    val newRecv = boxInterface(vRecv, types.typeToExpr(impl)()(ctx))()(ctx)
+    val newRecv = impl match {
+      case _: in.InterfaceT => vRecv
+      case _ => boxInterface(vRecv, types.typeToExpr(impl)()(ctx))()(ctx)
+    }
     val changedFormals = vpr.utility.Expressions.instantiateVariables(exp, variablesOfExpression, newRecv +: vArgs, Set.empty)
     val changedFuncs = changedFormals.transform{
       // equality check is fine since it was substituted with exactly `newRecv` beforehand.

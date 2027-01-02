@@ -1,0 +1,18 @@
+// Any copyright is dedicated to the Public Domain.
+// http://creativecommons.org/publicdomain/zero/1.0/
+
+package interfaceConversionFail2
+
+type I interface {
+	decreases
+	M()
+}
+
+type J interface {
+	//:: ExpectedOutput(type_error)
+	M()
+}
+
+func convert(j J) I {
+	return j
+}

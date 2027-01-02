@@ -1,0 +1,36 @@
+// Any copyright is dedicated to the Public Domain.
+// http://creativecommons.org/publicdomain/zero/1.0/
+
+package termination
+
+// The recursion goes through the conversion of an interface value to another interface type.
+
+type J interface {
+	requires n >= 0
+	decreases n
+	M(n int)
+}
+
+type I interface {
+	requires 0 <= n
+	decreases n
+	M(n int)
+}
+
+type T struct{}
+
+requires n >= 0
+decreases n
+func (t T) M(n int) {
+	//:: ExpectedOutput(function_termination_error)
+	f(n)
+}
+
+requires n >= 0
+decreases n
+func f(n int) {
+	var j J = T{}
+	var i I = j
+	//:: ExpectedOutput(function_termination_error)
+	i.M(n)
+}

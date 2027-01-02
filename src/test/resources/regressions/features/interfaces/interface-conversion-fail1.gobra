@@ -1,0 +1,100 @@
+// Any copyright is dedicated to the Public Domain.
+// http://creativecommons.org/publicdomain/zero/1.0/
+
+package interfaceConversionFail1
+
+type I interface {
+	requires n >= 5
+	ensures  r == n
+	M(n int) (r int)
+}
+
+type StrongerPre interface {
+	//:: ExpectedOutput(generated_implementation_proof:precondition_error)
+	requires n >= 6
+	ensures  r == n
+	M(n int) (r int)
+}
+
+requires j != nil
+func assign(j StrongerPre) {
+	var i I
+	i = j
+}
+
+type WeakerPost interface {
+	//:: ExpectedOutput(generated_implementation_proof:postcondition_error)
+	ensures r >= n
+	M(n int) (r int)
+}
+
+func use(i I) {}
+
+func argument(j WeakerPost) {
+	use(j)
+}
+
+type WeakerPost2 interface {
+	//:: ExpectedOutput(generated_implementation_proof:postcondition_error)
+	ensures r > n
+	M(n int) (r int)
+}
+
+func result(j WeakerPost2) I {
+	return j
+}
+
+// interface literals: their types are identical in Go if they have the same methods
+
+type Named interface {
+	//:: ExpectedOutput(generated_implementation_proof:postcondition_error)
+	Lit() (r int)
+}
+
+func literal(n Named) {
+	var l interface {
+		ensures r == 1
+		Lit() (r int)
+	} = n
+}
+
+// pure methods
+
+type Pos interface {
+	ensures r > 0
+	decreases
+	pure P() (r int)
+}
+
+type Nat interface {
+	//:: ExpectedOutput(generated_implementation_proof:postcondition_error)
+	ensures r >= 0
+	decreases
+	pure P() (r int)
+}
+
+func convertPure(n Nat) Pos {
+	return n
+}
+
+// explicit proof
+
+type C interface {
+	pred Mem()
+	requires Mem()
+	Use()
+}
+
+type D interface {
+	pred Mem()
+	pred Inv()
+	requires Inv()
+	Use()
+}
+
+D implements C {
+	(d D) Use() {
+		//:: ExpectedOutput(precondition_error:permission_error)
+		d.Use()
+	}
+}

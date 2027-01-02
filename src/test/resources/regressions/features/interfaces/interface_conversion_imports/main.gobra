@@ -1,0 +1,15 @@
+// Any copyright is dedicated to the Public Domain.
+// http://creativecommons.org/publicdomain/zero/1.0/
+
+// ##(-I ./)
+package main
+
+import "source"
+import "target"
+
+// The conversions relate interfaces that are declared in two other packages. Some members are embedded.
+
+requires j != nil && j.Mem()
+func valid(j source.J) {
+	target.Use(j)
+}

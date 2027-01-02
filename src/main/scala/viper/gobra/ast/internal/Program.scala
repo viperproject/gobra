@@ -22,6 +22,7 @@ import viper.gobra.util.{BackendAnnotation, Decimal, GoString, NumBase, TypeBoun
 import viper.gobra.util.TypeBounds.{IntegerKind, UnboundedInteger}
 import viper.gobra.util.Violation.violation
 
+import scala.annotation.tailrec
 import scala.collection.SortedSet
 
 case class Program(
@@ -64,6 +65,15 @@ class LookupTable(
 
   def lookupImplementations(t: InterfaceT): SortedSet[Type] = getImplementations.getOrElse(t.withAddressability(Addressability.Exclusive), SortedSet.empty)
   def lookupNonInterfaceImplementations(t: InterfaceT): SortedSet[Type] = lookupImplementations(t).filterNot(_.isInstanceOf[InterfaceT])
+  /**
+    * Returns the non-interface types for which there is a proof that their method implements the interface method `m`. In
+    * contrast to [[lookupNonInterfaceImplementations]], this does not include types that are only known to implement the
+    * interface because they implement another interface that, in turn, has been proven to implement the interface.
+    */
+  def lookupProvenImplementations(m: MethodProxy): SortedSet[Type] =
+    getDirectImplementations.foldLeft(SortedSet.empty[Type]){ case (res, (itf, impls)) =>
+      if (lookup(itf, m.name).contains(m)) res ++ impls.filterNot(_.isInstanceOf[InterfaceT]) else res
+    }
   def lookupMembers(t: Type): SortedSet[MemberProxy] = getMembers.getOrElse(t.withAddressability(Addressability.Exclusive), SortedSet.empty)
   def lookup(t: Type, name: String): Option[MemberProxy] = lookupMembers(t).find(_.name == name)
 
@@ -74,7 +84,10 @@ class LookupTable(
   }
 
   def getImplementations: Map[InterfaceT, SortedSet[Type]] = transitiveInterfaceImplementations
-  def getMembers: Map[Type, SortedSet[MemberProxy]] = transitiveMemberProxies
+  /** Does not include implementations that follow from the transitivity of the implements relation. */
+  def getDirectImplementations: Map[InterfaceT, SortedSet[Type]] = directInterfaceImplementations
+  /** The members of an interface include the members of its embedded interfaces. */
+  def getMembers: Map[Type, SortedSet[MemberProxy]] = directMemberProxies
 
   def merge(other: LookupTable): LookupTable = new LookupTable(
     definedTypes ++ other.definedTypes,
@@ -88,44 +101,22 @@ class LookupTable(
     implementationProofPredicateAliases ++ other.implementationProofPredicateAliases,
   )
 
-  private lazy val (transitiveInterfaceImplementations, transitiveMemberProxies) = {
-    var res = directInterfaceImplementations
-    var resMemberProxies = directMemberProxies
+  private lazy val transitiveInterfaceImplementations: Map[InterfaceT, SortedSet[Type]] = {
+    val interfaces = directInterfaceImplementations.values.flatten.collect{ case t: InterfaceT => t.withAddressability(Addressability.Exclusive) }
 
-    for ((_, values) <- res; t <- values) t match {
-      case t: InterfaceT if !res.contains(t) => res += (t -> SortedSet.empty)
-      case _ =>
+    @tailrec
+    def close(res: Map[InterfaceT, SortedSet[Type]]): Map[InterfaceT, SortedSet[Type]] = {
+      // interfaces may implement each other
+      val next = res.map{ case (itf, impls) =>
+        itf -> (impls ++ impls.flatMap{
+          case t: InterfaceT => res(t.withAddressability(Addressability.Exclusive))
+          case _ => SortedSet.empty[Type]
+        }).filterNot(_ == itf)
+      }
+      if (next == res) res else close(next)
     }
 
-    var change = false
-    var temp = res
-
-    def mergeProxies(l: Option[SortedSet[MemberProxy]], r: Option[SortedSet[MemberProxy]]): SortedSet[MemberProxy] = {
-      (l.getOrElse(SortedSet.empty[MemberProxy]) ++ r.getOrElse(SortedSet.empty[MemberProxy])).foldLeft((SortedSet.empty[MemberProxy], SortedSet.empty[String])){
-        case ((res, set), x) if set.contains(x.name) =>
-          // method redeclarations are currently rejected
-          Violation.violation(x.isInstanceOf[PredicateProxy], s"Found re-declaration or override of $x, which is currently not supported")
-          (res, set) // always take first in sorted set
-        case ((res, set), x) => (res ++ SortedSet(x), set ++ SortedSet(x.name))
-      }._1
-    }
-    val mapsTo = temp.compose[Type]{ case t: InterfaceT => t }
-    def trans(key: InterfaceT, t: Type): SortedSet[Type] = t match {
-      case mapsTo(set) =>
-        change = true
-        res += (key -> (res(key) ++ set))
-        resMemberProxies += (t -> mergeProxies(resMemberProxies.get(t), resMemberProxies.get(key)))
-        set
-
-      case _ => SortedSet.empty
-    }
-
-    do {
-      change = false
-      temp = temp.map{ case (key, values) => (key, values.flatMap(trans(key, _))) }
-    } while (change)
-
-    (res, resMemberProxies)
+    close(interfaces.map(_ -> SortedSet.empty[Type]).toMap ++ directInterfaceImplementations)
   }
 }
 

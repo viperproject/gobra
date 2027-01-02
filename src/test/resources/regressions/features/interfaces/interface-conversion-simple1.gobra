@@ -1,0 +1,134 @@
+// Any copyright is dedicated to the Public Domain.
+// http://creativecommons.org/publicdomain/zero/1.0/
+
+package interfaceConversion1
+
+// Valid conversions between interface types
+
+type I interface {
+	pred Mem()
+
+	requires Mem()
+	ensures  r >= 0
+	decreases
+	pure Len() (r int)
+
+	requires Mem() && 0 <= n && n <= Len()
+	ensures  Mem() && res >= Len() - n
+	decreases n
+	Get(ghost n int, m int) (res int)
+}
+
+type Sized interface {
+	pred Mem()
+
+	requires Mem()
+	ensures  r >= 1
+	decreases
+	pure Len() (r int)
+}
+
+// some members of `J` are declared by an embedded interface
+type J interface {
+	Sized
+
+	requires Mem()
+	ensures  Mem() && res == Len()
+	decreases
+	Get(ghost n int, m int) (res int)
+}
+
+requires i != nil && i.Mem()
+ensures  i.Mem()
+func useI(i I) {
+	assert i.Len() >= 0
+}
+
+requires s != nil && s.Mem()
+ensures  s.Mem()
+func useSized(s Sized) {
+	assert s.Len() >= 1
+}
+
+requires j != nil && j.Mem()
+ensures  j.Mem()
+func convert(j J) (i I) {
+	useI(j)
+	useSized(j)
+	i = j
+	return j
+}
+
+// The implements relation is transitive: `T` implements `A`, which implements `B`. `A` and `B` also implement each other.
+
+type A interface {
+	ensures r >= 1
+	decreases
+	pure F() (r int)
+}
+
+type B interface {
+	ensures r > 0
+	decreases
+	pure F() (r int)
+}
+
+type T struct{}
+
+ensures r == 7
+decreases
+pure func (t T) F() (r int) { return 7 }
+
+func chain() {
+	var a A = T{}
+	assert a.F() == 7
+	var b B = a
+	assert b.F() > 0
+	var c A = b
+	assert c.F() > 0
+}
+
+// An explicit implementation proof
+
+type Cell interface {
+	pred Mem()
+	pred Full()
+
+	requires Mem()
+	ensures  Full()
+	Fill()
+
+	requires Full()
+	decreases
+	pure Get() int
+}
+
+type Box interface {
+	pred Mem()
+	pred Full()
+
+	requires acc(Mem())
+	ensures  Full() && Get() == 0
+	Fill()
+
+	requires Full()
+	decreases
+	pure Get() int
+}
+
+Box implements Cell {
+	(b Box) Fill() {
+		b.Fill()
+	}
+
+	pure (b Box) Get() int {
+		return b.Get()
+	}
+}
+
+requires b != nil && b.Mem()
+func explicitProof(b Box) {
+	var c Cell = b
+	c.Fill()
+	x := c.Get()
+}

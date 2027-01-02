@@ -8,12 +8,12 @@ package viper.gobra.frontend.info.implementation
 
 import org.bitbucket.inkytonik.kiama.util.Messaging.{Messages, collectMessages, noMessages}
 import viper.gobra.ast.frontend._
-import viper.gobra.frontend.info.base.SymbolTable.{MethodImpl, MethodSpec}
+import viper.gobra.frontend.info.base.SymbolTable.{Method, MethodSpec}
 import viper.gobra.frontend.info.base.Type.{InterfaceT, Type}
 
 trait Errors { this: TypeInfoImpl =>
 
-  lazy val (errors: Messages, missingImplProofs: Vector[(Type, InterfaceT, MethodImpl, MethodSpec)]) =
+  lazy val (errors: Messages, missingImplProofs: Vector[(Type, InterfaceT, Method, MethodSpec)]) =
     {
       val partialRes = collectMessages(tree) { case m: PNode =>
 

@@ -8,7 +8,7 @@ package viper.gobra.frontend.info.implementation.typing.ghost
 
 import org.bitbucket.inkytonik.kiama.util.Messaging.{Messages, error, noMessages}
 import viper.gobra.ast.frontend.{PBlock, PClosureSpecDecl, PCodeRootWithResult, PCodeRootWithSpec, PExplicitGhostMember, PFPredicateDecl, PFunctionDecl, PFunctionLit, PFunctionSpec, PGhostMember, PIdnUse, PImplementationProof, PMPredicateDecl, PMember, PMethodDecl, PMethodImplementationProof, PMethodSig, PParameter, PPreserves, PReturn, PVariadicType, PWildcardMeasure, PWithBody}
-import viper.gobra.frontend.info.base.SymbolTable.{MPredicateSpec, MethodImpl, MethodSpec}
+import viper.gobra.frontend.info.base.SymbolTable.{MPredicateSpec, Method, MethodImpl, MethodSpec}
 import viper.gobra.frontend.info.base.Type.{InterfaceT, Type, UnknownType}
 import viper.gobra.frontend.info.implementation.TypeInfoImpl
 import viper.gobra.frontend.info.implementation.typing.BaseTyping
@@ -209,7 +209,7 @@ trait GhostMemberTyping extends BaseTyping { this: TypeInfoImpl =>
       z match {
         case (UnknownType, _) => None
         case (subT, superT: InterfaceT) =>
-          Some((subT, superT, ip.alias.map(_.left.name), ip.memberProofs.map(_.id.name)))
+          Some((implementingType(subT), superT, ip.alias.map(_.left.name), ip.memberProofs.map(_.id.name)))
         case _ => None
       }
     }
@@ -220,7 +220,7 @@ trait GhostMemberTyping extends BaseTyping { this: TypeInfoImpl =>
     * Either returns a set of errors caused by invalid or missing implementation proofs
     * or a set of implementation proofs that have to be generated.
     **/
-  def wellImplementationProofs: Either[Messages, Vector[(Type, InterfaceT, MethodImpl, MethodSpec)]] = {
+  def wellImplementationProofs: Either[Messages, Vector[(Type, InterfaceT, Method, MethodSpec)]] = {
     // the main context reports missing implementation proof for all packages (i.e. all packages that have been parsed & typechecked so far)
     if (isMainContext) {
       // we not only collect the type information for directly imported packages but for all transitively imported ones:
@@ -228,7 +228,7 @@ trait GhostMemberTyping extends BaseTyping { this: TypeInfoImpl =>
       val allRequiredImplements = {
         val foundRequired = typeInfos.flatMap(_.localRequiredImplements)
         val foundGuaranteed = typeInfos.flatMap(_.localGuaranteedImplements)
-        foundRequired diff foundGuaranteed
+        foundRequired.filterNot(foundGuaranteed.toSet[(Type, InterfaceT)])
       }
       if (allRequiredImplements.nonEmpty) {
         // For every required implementation, check that there is at most one proof
@@ -240,11 +240,18 @@ trait GhostMemberTyping extends BaseTyping { this: TypeInfoImpl =>
         }
         val multiples = groupedProofs.collect{ case (impl, itf, ls) if ls.size > 1 => (impl, itf) }
 
-        lazy val groupedProofs2 = groupedProofs.foldLeft(Map.empty[(MethodImpl, MethodSpec), Vector[(Type, InterfaceT)]]){
+        // An interface method might be a member of several interfaces that embed it. Since the proofs depend on the
+        // embedding interface, they are distinguished by it.
+        def proofKey(impl: Type, implSymb: Method, itfSymb: MethodSpec): (Option[Type], Method, MethodSpec) = implSymb match {
+          case _: MethodSpec => (Some(impl), implSymb, itfSymb)
+          case _: MethodImpl => (None, implSymb, itfSymb)
+        }
+
+        lazy val groupedProofs2 = groupedProofs.foldLeft(Map.empty[(Option[Type], Method, MethodSpec), Vector[(Type, InterfaceT)]]){
           case (res, (impl, itf, aliasAndProofs)) =>
             if (aliasAndProofs.nonEmpty) {
               val x = aliasAndProofs.head._2.flatMap{ methodName => (getMember(impl, methodName), getMember(itf, methodName)) match {
-                case (Some((implSymb: MethodImpl, _)), Some((itfSymb: MethodSpec, _))) => Some((implSymb, itfSymb) -> (impl, itf))
+                case (Some((implSymb: Method, _)), Some((itfSymb: MethodSpec, _))) => Some(proofKey(impl, implSymb, itfSymb) -> (impl, itf))
                 case _ => None
               }}.toMap
               (res.keySet ++ x.keySet).map(k => k -> (res.getOrElse(k, Vector.empty) ++ x.get(k))).toMap
@@ -254,10 +261,9 @@ trait GhostMemberTyping extends BaseTyping { this: TypeInfoImpl =>
         lazy val multiples2 = groupedProofs2.toVector.collect{ case (key, values) if values.size > 1 => (key, values) }
 
         val msgs = if (multiples.nonEmpty) {
-          error(multiples.head._2.decl, s"There is more than one proof for type ${multiples.head._1} implementing an interface")
+          error(multiples.head._2.decl, s"There is more than one proof for type ${describeType(multiples.head._1)} implementing an interface")
         } else if (multiples2.nonEmpty) {
-          val firstNode = multiples2.head._1._1.context.getTypeInfo.regular(multiples2.head._1._1.decl.id).rep
-          error(firstNode, s"There is more than one proof for ${multiples2.map(x => x._1._1.decl.id.name).mkString(", ")}.")
+          error(multiples2.head._1._2.rep, s"There is more than one proof for ${multiples2.map(x => x._1._3.spec.id.name).mkString(", ")}.")
         } else {
           // check that all predicates are defined
           groupedProofs.flatMap { case (impl, itf, ls) =>
@@ -269,13 +275,14 @@ trait GhostMemberTyping extends BaseTyping { this: TypeInfoImpl =>
                 failedProp({
                   val argTypes = symb.args map symb.context.typ
 
-                  s"predicate $name is not defined for type $impl. " +
+                  if (impl.isInstanceOf[InterfaceT]) s"predicate $name is not declared by interface ${describeType(impl)}."
+                  else s"predicate $name is not defined for type $impl. " +
                     s"Either declare a predicate 'pred ($impl) $name(${argTypes.mkString(", ")})' " +
                     s"or declare a predicate 'pred p($impl${if (argTypes.isEmpty) "" else ", "}${argTypes.mkString(", ")})' with some name p and add 'pred $name := p' to the implementation proof."
                 }, !valid)
               })
               allPredicatesDefined.asReason(tree.root,
-                s"The code requires that $impl implements the interface $itf. An implementation proof cannot be inferred because predicate definitions are missing."
+                s"The code requires that ${describeType(impl)} implements the interface ${describeType(itf)}. An implementation proof cannot be inferred because predicate definitions are missing."
               )
             }
           }
@@ -286,27 +293,32 @@ trait GhostMemberTyping extends BaseTyping { this: TypeInfoImpl =>
           val requiredImplMethAndSuperMeth = allRequiredImplements.flatMap { case (impl, itf) =>
             val superMethNames = memberSet(itf).collect { case (n, m: MethodSpec) => (n, m) }
             superMethNames.flatMap{ case (name, itfSymb) => getMember(impl, name) match {
-              case Some((implSymb: MethodImpl, _)) => Some((implSymb, itfSymb))
+              // there is nothing to prove if `impl` and `itf` embed the interface that declares the method
+              case Some((implSymb: MethodSpec, _)) if implSymb == itfSymb => None
+              case Some((implSymb: Method, _)) => Some((impl, implSymb, itfSymb))
               case _ => None
             }}
           }
 
           // syntactically detect errors that prevent one method from implementing a spec
           val implErrors = requiredImplMethAndSuperMeth.toVector flatMap {
-            case (mImpl, mSpec) => methodImplMightImplementSpec(mImpl, mSpec)
+            case (_, mImpl, mSpec) => methodImplMightImplementSpec(mImpl, mSpec)
           }
           if (implErrors.nonEmpty) {
             Left(implErrors)
           } else {
             // compute missing implementation proofs
             val missingImplMethAndSuperMeth = requiredImplMethAndSuperMeth
-              .filter { case (implSymb, itfSymb) => !groupedProofs2.contains((implSymb, itfSymb)) }
+              .filter { case (impl, implSymb, itfSymb) => !groupedProofs2.contains(proofKey(impl, implSymb, itfSymb)) }
 
-            Right(missingImplMethAndSuperMeth.toVector.map { case (implSymb, itfSymb) =>
-              val impl = implSymb.context.symbType(implSymb.decl.receiver.typ)
-              val itf = itfSymb.itfType
-              (impl, itf, implSymb, itfSymb)
-            })
+            Right(missingImplMethAndSuperMeth.map { case (impl, implSymb, itfSymb) =>
+              val recvT = implSymb match {
+                case implSymb: MethodImpl => implSymb.context.symbType(implSymb.decl.receiver.typ)
+                // the specification of `itfSymb` may refer to members of `impl` that the interface declaring `implSymb` lacks
+                case _: MethodSpec => impl
+              }
+              (recvT, itfSymb.itfType, implSymb, itfSymb)
+            }.toVector)
           }
         }
       } else Left(noMessages)
@@ -315,9 +327,13 @@ trait GhostMemberTyping extends BaseTyping { this: TypeInfoImpl =>
 
   // Syntactically determine if a method implementation mImpl cannot possibly implement a specification mSpec.
   // This is useful to provide feedback quickly, before we verify the program.
-  private def methodImplMightImplementSpec(mImpl: MethodImpl, mSpec: MethodSpec): Messages = {
-    if (mSpec.spec.spec.terminationMeasures.nonEmpty && mImpl.decl.spec.terminationMeasures.isEmpty)
-      error(mImpl.decl.spec, s"This method tries to implement a terminating interface method, " +
+  private def methodImplMightImplementSpec(mImpl: Method, mSpec: MethodSpec): Messages = {
+    val implSpec = mImpl match {
+      case mImpl: MethodImpl => mImpl.decl.spec
+      case mImpl: MethodSpec => mImpl.spec.spec
+    }
+    if (mSpec.spec.spec.terminationMeasures.nonEmpty && implSpec.terminationMeasures.isEmpty)
+      error(implSpec, s"This method tries to implement a terminating interface method, " +
         s"but it does not provide a termination measure.")
     else
       noMessages

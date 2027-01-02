@@ -1,0 +1,45 @@
+// Any copyright is dedicated to the Public Domain.
+// http://creativecommons.org/publicdomain/zero/1.0/
+
+package pkg
+
+// `0p` and `1p` are shorthands for `noPerm` and `writePerm`
+
+ghost
+decreases
+func constants() {
+	assert 0p == noPerm
+	assert 1p == writePerm
+	assert 0p < 1p
+	assert perm(1, 2) + perm(1, 2) == 1p
+	assert perm(0, 1) == 0p
+	// a line break after a shorthand terminates the statement
+	p := 1p
+	q := 0p
+	assert p - p == q
+	s := seq[perm]{0p, 1p}
+	assert s[0] == 0p && s[1] == 1p
+}
+
+requires acc(x, 1p)
+ensures  acc(x, 1p) && *x == 1
+func write(x *int) {
+	*x = 1
+}
+
+requires p > 0p
+preserves acc(x, p)
+ensures  res == *x
+func read(x *int, ghost p perm) (res int) {
+	return *x
+}
+
+func client() {
+	x@ := 0
+	write(&x)
+	y := read(&x, perm(1, 2))
+	assert y == 1
+	// `p` remains usable as an identifier, also next to a shorthand
+	ghost p := 1p-0p
+	assert p == 1p
+}

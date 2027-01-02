@@ -2776,4 +2776,24 @@ class ParserUnitTests extends AnyFunSuite with Matchers with Inside {
       case Left(Vector(ParserError(msg, _))) if msg contains "Unexpected reserved word proof" =>
     }
   }
+
+  test("Parser: permission constants and their shorthands") {
+    frontend.parseExpOrFail("noPerm") should matchPattern { case PNoPerm() => }
+    frontend.parseExpOrFail("0p") should matchPattern { case PNoPerm() => }
+    frontend.parseExpOrFail("writePerm") should matchPattern { case PFullPerm() => }
+    frontend.parseExpOrFail("1p") should matchPattern { case PFullPerm() => }
+    frontend.parseExpOrFail("p > 0p") should matchPattern {
+      case PGreater(PNamedOperand(PIdnUse("p")), PNoPerm()) =>
+    }
+  }
+
+  test("Parser: permission shorthands should not affect hexadecimal floating-point literals") {
+    frontend.parseExpOrFail("0x1p-2") should matchPattern { case PFloatLit(_) => }
+    frontend.parseExpOrFail("0x0p1") should matchPattern { case PFloatLit(_) => }
+  }
+
+  test("Parser: only 0p and 1p are permission shorthands") {
+    frontend.parseExp("2p") should matchPattern { case Left(_) => }
+    frontend.parseExp("10p") should matchPattern { case Left(_) => }
+  }
 }

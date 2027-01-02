@@ -1622,8 +1622,8 @@ class ParseTreeTranslator(pom: PositionManager, source: Source, specOnly : Boole
     * {@link #   visitChildren} on {@code ctx}.</p>
     */
   override def visitPermission(ctx: PermissionContext): AnyRef = super.visitPermission(ctx) match {
-    case "writePerm" => PFullPerm()
-    case "noPerm" => PNoPerm()
+    case "writePerm" | "1p" => PFullPerm()
+    case "noPerm" | "0p" => PNoPerm()
   }
 
   /**

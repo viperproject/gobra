@@ -86,8 +86,9 @@ DOT_DOT     : '..';
 SHARED      : 'shared';
 EXCLUSIVE   : 'exclusive';
 PREDICATE   : 'predicate';
-WRITEPERM   : 'writePerm' -> mode(NLSEMI);
-NOPERM      : 'noPerm' -> mode(NLSEMI);
+// `1p` and `0p` are shorthands for `writePerm` and `noPerm`, respectively.
+WRITEPERM   : ('writePerm' | '1p') -> mode(NLSEMI);
+NOPERM      : ('noPerm' | '0p') -> mode(NLSEMI);
 TRUSTED     : 'trusted' -> mode(NLSEMI);
 OUTLINE     : 'outline';
 DUPLICABLE  : 'dup';

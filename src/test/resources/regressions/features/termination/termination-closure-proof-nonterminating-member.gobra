@@ -1,0 +1,98 @@
+// Any copyright is dedicated to the Public Domain.
+// http://creativecommons.org/publicdomain/zero/1.0/
+
+package termination
+
+// The measures in closure implementation proofs are checked no matter whether the termination of the enclosing member is
+// checked: the callers of the closure rely on the proof.
+
+type Box struct {
+	f func(Box) int
+}
+
+requires b.f implements spec1
+decreases emptyLevel()
+spec spec1(b Box) (r int)
+
+requires b.f implements pureSpec1
+decreases emptyLevel()
+pure spec pureSpec1(b Box) (r int)
+
+ensures c implements spec1
+func noMeasure() (c func(Box) int) {
+	c = requires b.f implements spec1
+	    decreases levelOf(b.f)
+	    func rec(b Box) (r int) {
+	        r = b.f(b) as spec1
+	        return r
+	    }
+	proof c implements spec1 {
+		//:: ExpectedOutput(function_termination_error)
+		r = c(b) as rec
+	}
+	return c
+}
+
+ensures c implements spec1
+decreases _
+func wildcardMeasure() (c func(Box) int) {
+	c = requires b.f implements spec1
+	    decreases levelOf(b.f)
+	    func recWildcard(b Box) (r int) {
+	        r = b.f(b) as spec1
+	        return r
+	    }
+	proof c implements spec1 {
+		//:: ExpectedOutput(function_termination_error)
+		r = c(b) as recWildcard
+	}
+	return c
+}
+
+ensures c implements pureSpec1
+func noMeasurePure() (c func(Box) int) {
+	c = requires b.f implements pureSpec1
+	    decreases levelOf(b.f)
+	    pure func recPure(b Box) (r int) {
+	        return b.f(b) as pureSpec1
+	    }
+	proof c implements pureSpec1 {
+		//:: ExpectedOutput(pure_function_termination_error)
+		return c(b) as recPure
+	}
+	return c
+}
+
+// terminates only if the proof in `noMeasure` is correct
+requires c implements spec1
+decreases
+func callKnot(c func(Box) int) int {
+	return c(Box{f: c}) as spec1
+}
+
+type Nested struct {
+	next *Nested
+}
+
+pred (n *Nested) Mem() {
+	acc(n) && (n.next != nil ==> n.next.Mem())
+}
+
+requires n != nil && acc(n.Mem(), 1/2)
+ensures  acc(n.Mem(), 1/2)
+decreases n.Mem()
+spec visit(n *Nested)
+
+// a valid proof in a member without a measure, with a predicate instance as measure
+ensures c implements visit
+func validProof() (c func(*Nested)) {
+	c = requires n != nil && acc(n.Mem(), 1/2)
+	    ensures  acc(n.Mem(), 1/2)
+	    decreases n.Mem()
+	    func f(n *Nested) {
+	    }
+	proof c implements visit {
+		c(n) as f
+	}
+	return c
+}

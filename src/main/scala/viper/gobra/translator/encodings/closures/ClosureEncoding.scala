@@ -16,6 +16,8 @@ import viper.gobra.theory.Addressability.{Exclusive, Shared}
 import viper.gobra.translator.Names
 import viper.gobra.translator.context.Context
 import viper.gobra.translator.encodings.combinators.LeafTypeEncoding
+import viper.gobra.translator.encodings.typeless.TerminationEncoding
+import viper.gobra.translator.transformers.ModularTerminationTransformer
 import viper.gobra.translator.util.{ViperUtil => vu}
 import viper.silver.plugin.standard.termination
 import viper.silver.verifier.{errors, reasons}
@@ -181,7 +183,13 @@ class ClosureEncoding extends LeafTypeEncoding {
         whileStmt <- for {
           numIterationsGT0 <- ctx.assertion(in.ExprAssertion(in.GreaterCmp(numIterations, in.IntLit(0)(src))(src))(src))
           inhalePres <- inhalePres
-          body <- ctx.statement(proof.body)
+          proofBody <- ctx.statement(proof.body)
+          specMeasures <- cl.sequence(proof.terminationMeasures.map(ctx.assertion))
+          // calls in the proof are compared with the termination measure of the spec (see [[ModularTerminationTransformer]])
+          bodyInfo = specMeasures.collectFirst { case t: termination.DecreasesTuple =>
+            ModularTerminationTransformer.ClosureProofTermination(TerminationEncoding.toClosureProofMeasure(t).asInstanceOf[termination.DecreasesTuple], isPureSpec(proof.spec)(ctx))
+          }.fold(info)(vpr.MakeInfoPair(_, info))
+          body = vu.seqn(Vector(proofBody))(pos, bodyInfo, errT)
           exhalePosts <- exhalePosts
           decreaseNumIterations <- ctx.statement(in.SingleAss(in.Assignee(numIterations), in.Sub(numIterations, in.IntLit(1)(src))(src))(src))
           whileBody = vu.seqn(Vector(inhalePres, body, exhalePosts, decreaseNumIterations))(pos, info, errT)
@@ -196,5 +204,10 @@ class ClosureEncoding extends LeafTypeEncoding {
       assumeImplements = vpr.Assume(implementsAssertion)(pos, info, errT)
       _ <- cl.errorT(failedExhale)
     } yield vu.seqn(Vector(assumeNdLow, ifStmt, assumeImplements))(pos, info, errT)
+  }
+
+  private def isPureSpec(spec: in.ClosureSpec)(ctx: Context): Boolean = spec.func match {
+    case p: in.FunctionProxy => ctx.table.lookup(p).isInstanceOf[in.PureFunction]
+    case p: in.FunctionLitProxy => ctx.table.lookup(p).isInstanceOf[in.PureFunctionLit]
   }
 }

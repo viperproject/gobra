@@ -2664,6 +2664,18 @@ class ExprTypingUnitTests extends AnyFunSuite with Matchers with Inside {
     assert (frontend.wellDefExpr(expr)(inargs).valid)
   }
 
+  test("TypeChecker: should distinguish the addressability of a map entry and its slice elements") {
+    val args = Vector((PNamedParameter(PIdnDef("m"), PMapType(PIntType(), PSliceType(PByte()))), false))
+    val entry = PIndexedExp(PNamedOperand(PIdnUse("m")), PIntLit(1))
+    val element = PIndexedExp(entry, PIntLit(0))
+    val ref = PReference(element)
+    val info = frontend.singleExprTypeInfo(args, ref)
+
+    assert(info.wellDefExpr(ref).valid)
+    assert(info.goAddressable(element))
+    assert(!frontend.wellDefExpr(PReference(entry))(args).valid)
+  }
+
   test("TypeChecker: should assign the correct type to a small chain of indexing operations") {
     val inargs = Vector((PNamedParameter(PIdnDef("a"), PArrayType(PIntLit(42), PArrayType(PIntLit(12), PMultisetType(PBoolType())))), false))
     val expr = PIndexedExp(PIndexedExp(PNamedOperand(PIdnUse("a")), PIntLit(4)), PIntLit(8))

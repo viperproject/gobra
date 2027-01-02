@@ -8,7 +8,7 @@ package viper.gobra.frontend.info.implementation.property
 
 import viper.gobra.ast.frontend._
 import viper.gobra.frontend.info.base.SymbolTable.{Constant, GlobalVariable, Variable, Wildcard}
-import viper.gobra.frontend.info.base.Type.{ArrayT, GhostSliceT, MapT, MathMapT, PointerT, SequenceT, SliceT, VariadicT}
+import viper.gobra.frontend.info.base.Type.{ArrayT, GhostSliceT, MapT, MathMapT, PointerT, SequenceT, Single, SliceT, Type, VariadicT}
 import viper.gobra.frontend.info.implementation.TypeInfoImpl
 import viper.gobra.ast.frontend.{AstPattern => ap}
 import viper.gobra.frontend.info.implementation.resolution.MemberPath
@@ -32,12 +32,18 @@ trait Addressability extends BaseProperty { this: TypeInfoImpl =>
     n => addressability(n) == AddrMod.Shared
   }
 
+  // Indexing uses only the single value of its base, even for a comma-ok expression such as a map lookup.
+  private def indexedBaseType(base: PExpression): Type = exprType(base) match {
+    case Single(t) => underlyingType(t)
+    case t => t
+  }
+
   /** checks if argument is addressable according to Go language specification */
   lazy val goAddressable: Property[PExpression] = createBinaryProperty("addressable") {
     case PNamedOperand(id) => entity(id).isInstanceOf[Variable]
     case n: PDeref => resolve(n).exists(_.isInstanceOf[ap.Deref])
     case PIndexedExp(b, _) =>
-      val bt = underlyingType(exprType(b))
+      val bt = indexedBaseType(b)
       bt.isInstanceOf[SliceT] || bt.isInstanceOf[GhostSliceT] || (bt.isInstanceOf[ArrayT] && goAddressable(b))
     case n: PDot => resolve(n) match {
       case Some(s: ap.FieldSelection) => goAddressable(s.base)
@@ -59,8 +65,7 @@ trait Addressability extends BaseProperty { this: TypeInfoImpl =>
       case _: PTypeExpr => AddrMod.defaultValue
       case _: PDeref => AddrMod.dereference
       case PIndexedExp(base, _) =>
-        val baseType = underlyingType(exprType(base))
-        baseType match {
+        indexedBaseType(base) match {
           case _: SliceT | _: GhostSliceT => AddrMod.sliceLookup
           case _: VariadicT => AddrMod.variadicLookup
           case _: ArrayT => AddrMod.arrayLookup(addressability(base))

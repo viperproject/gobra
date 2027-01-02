@@ -1,0 +1,34 @@
+// Any copyright is dedicated to the Public Domain.
+// http://creativecommons.org/publicdomain/zero/1.0/
+
+package issue001112
+
+// Converting a value of interface type `J` to interface type `I` requires that `J` implements `I`, since
+// the dynamic type of the value is only known to satisfy the specifications of `J`.
+
+type I interface {
+	ensures res == 1
+	M() (res int)
+}
+
+type J interface {
+	//:: ExpectedOutput(generated_implementation_proof:postcondition_error)
+	M() (res int)
+}
+
+type T struct{}
+
+func (t T) M() (res int) { return 2 }
+
+T implements J
+
+requires j != nil
+func F(j J) {
+	var i I = j
+	r := i.M()
+	assert r == 1
+}
+
+func client() {
+	F(T{})
+}

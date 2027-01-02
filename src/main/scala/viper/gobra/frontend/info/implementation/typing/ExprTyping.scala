@@ -469,7 +469,7 @@ trait ExprTyping extends BaseTyping { this: TypeInfoImpl =>
         underlyingType(baseT) match {
           case t: InterfaceT =>
             val at = typeSymbType(typ)
-            implements(at, t).asReason(typ, s"type error: type $at does not implement the interface $baseT")
+            mayShareDynamicType(at, t).asReason(typ, s"type error: type $at does not implement the interface $baseT")
           case t => error(base, s"type error: got $t expected interface")
         }
       }
@@ -490,8 +490,8 @@ trait ExprTyping extends BaseTyping { this: TypeInfoImpl =>
         (n, exprOrTypeType(n.left), exprOrTypeType(n.right)) match {
           case (_: PEquals | _: PUnequals | _: PLess | _: PAtMost | _: PGreater | _: PAtLeast | _: PAnd | _: POr, l, r) =>
             // from the spec: "first operand must be assignable to the type of the second operand, or vice versa"
-            val fstAssignable = assignableTo.errors(l, r, mayInit)(n)
-            val sndAssignable = assignableTo.errors(r, l, mayInit)(n)
+            val fstAssignable = assignableInComparison.errors(l, r, mayInit)(n)
+            val sndAssignable = assignableInComparison.errors(r, l, mayInit)(n)
             val assignable = if (fstAssignable.isEmpty || sndAssignable.isEmpty) noMessages
               else error(n, s"neither operand is assignable to the type of the other operand")
             @nowarn("msg=not.*?exhaustive")

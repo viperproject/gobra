@@ -126,7 +126,9 @@ object Desugar extends LazyLogging {
       val interfaceImplMaps = desugarers.flatMap(_.interfaceImplementations.toSeq)
       interfaceImplMaps.groupMapReduce[in.InterfaceT, SortedSet[in.Type]](_._1)(_._2)(_ ++ _)
     }
-    val combinedMemberProxies = computeMemberProxies(combinedMethods.values ++ combinedMPredicates.values, combinedImplementations, combinedDefinedT)
+    val combinedEmbeddedInterfaces =
+      desugarers.flatMap(_.embeddedInterfaces.toSeq).groupMapReduce[in.InterfaceT, Set[in.InterfaceT]](_._1)(_._2)(_ ++ _)
+    val combinedMemberProxies = computeMemberProxies(combinedMethods.values ++ combinedMPredicates.values, combinedImplementations, combinedEmbeddedInterfaces, combinedDefinedT)
     val combineImpProofPredAliases = combineTableField(_.implementationProofPredicateAliases)
     val table = new in.LookupTable(
       combinedDefinedT,
@@ -144,7 +146,7 @@ object Desugar extends LazyLogging {
   }
 
   /** For now, the memberset is computed in an inefficient way. */
-  def computeMemberProxies(decls: Iterable[in.Member], itfImpls: Map[in.InterfaceT, SortedSet[in.Type]], definedT: Map[(String, Addressability), in.Type]): Map[in.Type, SortedSet[in.MemberProxy]] = {
+  def computeMemberProxies(decls: Iterable[in.Member], itfImpls: Map[in.InterfaceT, SortedSet[in.Type]], embedded: Map[in.InterfaceT, Set[in.InterfaceT]], definedT: Map[(String, Addressability), in.Type]): Map[in.Type, SortedSet[in.MemberProxy]] = {
     val keys = itfImpls.flatMap{ case (k, v) => v union Set(k) }.toSet
     val pairs: Set[(in.Type, SortedSet[in.MemberProxy])] = keys.map{ key =>
 
@@ -165,11 +167,25 @@ object Desugar extends LazyLogging {
         underlyingItf(key).getOrElse(key)
       }
 
-      key -> SortedSet(decls.collect{
-        case m: in.Method if m.receiver.typ == underlyingRecv => m.name
-        case m: in.PureMethod if m.receiver.typ == underlyingRecv => m.name
-        case m: in.MPredicate if m.receiver.typ == underlyingRecv => m.name
+      def declaredMembers(recv: in.Type): SortedSet[in.MemberProxy] = SortedSet(decls.collect{
+        case m: in.Method if m.receiver.typ == recv => m.name
+        case m: in.PureMethod if m.receiver.typ == recv => m.name
+        case m: in.MPredicate if m.receiver.typ == recv => m.name
       }.toSeq: _*)
+
+      // an interface also has the members of the interfaces that it embeds (transitively)
+      def members(recv: in.Type): SortedSet[in.MemberProxy] = {
+        val embeddedItfs = recv match {
+          case itf: in.InterfaceT => embedded.getOrElse(itf, Set.empty[in.InterfaceT]).toVector.sortBy(_.name)
+          case _ => Vector.empty
+        }
+        embeddedItfs.foldLeft(declaredMembers(recv)){ case (res, itf) =>
+          // only predicates can be declared more than once. In this case, one of them is picked.
+          res ++ members(itf).filterNot(m => res.exists(_.name == m.name))
+        }
+      }
+
+      key -> members(underlyingRecv)
     }
     pairs.toMap[in.Type, SortedSet[in.MemberProxy]]
   }
@@ -451,7 +467,7 @@ object Desugar extends LazyLogging {
         definedMPredicates,
         definedFPredicates,
         definedFuncLiterals,
-        computeMemberProxies(dMembers ++ additionalMembers, interfaceImplementations, definedTypes),
+        computeMemberProxies(dMembers ++ additionalMembers, interfaceImplementations, embeddedInterfaces, definedTypes),
         interfaceImplementations,
         implementationProofPredicateAliases
       )
@@ -3520,7 +3536,7 @@ object Desugar extends LazyLogging {
 
       decl.memberProofs foreach { mp =>
 
-        val subSymb = info.getMember(subT, mp.id.name).get._1.asInstanceOf[st.MethodImpl]
+        val subSymb = info.getMember(subT, mp.id.name).get._1.asInstanceOf[st.Method]
         val subProxy = methodProxyFromSymb(subSymb)
         val superSymb = info.getMember(superT, mp.id.name).get._1.asInstanceOf[st.MethodSpec]
         val superProxy = methodProxyFromSymb(superSymb)
@@ -3561,16 +3577,27 @@ object Desugar extends LazyLogging {
       }
     }
 
+    lazy val embeddedInterfaces: Map[in.InterfaceT, Set[in.InterfaceT]] = {
+      def itfD(t: Type.InterfaceT): in.InterfaceT =
+        interfaceType(typeD(t, Addressability.Exclusive)(Source.Parser.Unsourced)).get
+      info.embeddedInterfaces.map{ case (itfT, embeddedTs) => itfD(itfT) -> embeddedTs.map(itfD) }
+    }
+
     def missingImplProofs: Vector[in.Member] = {
       info.missingImplProofs.map{ case (implT, itfT, implSymb, itfSymb) =>
         val subProxy = methodProxyFromSymb(implSymb)
         val superT = interfaceType(typeD(itfT, Addressability.Exclusive)(Source.Parser.Unsourced)).get
         val superProxy = methodProxyFromSymb(itfSymb)
-        val receiver = receiverD(implSymb.decl.receiver, implSymb.context.getTypeInfo)._1
+        val receiver = implSymb match {
+          case implSymb: st.MethodImpl => receiverD(implSymb.decl.receiver, implSymb.context.getTypeInfo)._1
+          case implSymb: st.MethodSpec =>
+            val recvSrc = meta(implSymb.spec, implSymb.context.getTypeInfo)
+            implicitThisD(typeD(implT, Addressability.Exclusive)(recvSrc))(recvSrc)
+        }
         val args = implSymb.args.zipWithIndex.map{ case (arg, idx) => inParameterD(arg, idx, implSymb.context.getTypeInfo)._1 }
         val results = implSymb.result.outs.zipWithIndex.map{ case (res, idx) => outParameterD(res, idx, implSymb.context.getTypeInfo)._1 }
 
-        val src = meta(implSymb.decl, implSymb.context.getTypeInfo).createAnnotatedInfo(AutoImplProofAnnotation(implT.toString, itfT.toString))
+        val src = meta(implSymb.rep, implSymb.context.getTypeInfo).createAnnotatedInfo(AutoImplProofAnnotation(info.describeType(implT), info.describeType(itfT)))
         if (itfSymb.isPure) in.PureMethodSubtypeProof(subProxy, superT, superProxy, receiver, args, results, None)(src)
         else in.MethodSubtypeProof(subProxy, superT, superProxy, receiver, args, results, None)(src)
       }

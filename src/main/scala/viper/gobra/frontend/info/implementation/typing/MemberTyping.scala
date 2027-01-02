@@ -9,6 +9,7 @@ package viper.gobra.frontend.info.implementation.typing
 import org.bitbucket.inkytonik.kiama.util.Messaging.{Messages, error, noMessages}
 import viper.gobra.ast.frontend._
 import viper.gobra.frontend.info.base.SymbolTable.MPredicateSpec
+import viper.gobra.frontend.info.base.Type.InterfaceT
 import viper.gobra.frontend.info.implementation.TypeInfoImpl
 import viper.gobra.frontend.info.implementation.property.{AssignMode, StrictAssignMode}
 import viper.gobra.util.Constants
@@ -74,7 +75,9 @@ trait MemberTyping extends BaseTyping { this: TypeInfoImpl =>
             .filter(t => !identicalTypes(t, subType))
           error(ip, s"The receiver of all methods included in the implementation proof must be $subType, " +
             s"but encountered: ${badReceiverTypes.distinct.mkString(", ")}", cond = badReceiverTypes.nonEmpty)
-        } ++ {
+        } ++ error(ip, "Predicates cannot be aliased in an implementation proof for an interface type.",
+          cond = ip.alias.nonEmpty && underlyingType(subType).isInstanceOf[InterfaceT]
+        ) ++ {
           val superPredNames = memberSet(superType).collect { case (n, m: MPredicateSpec) => (n, m) }
           val allPredicatesDefined = PropertyResult.bigAnd(superPredNames.map { case (name, symb) =>
             val valid = tryMethodLikeLookup(subType, PIdnUse(name)).isDefined ||

@@ -1,0 +1,21 @@
+// Any copyright is dedicated to the Public Domain.
+// http://creativecommons.org/publicdomain/zero/1.0/
+
+package interfaceConversionFail3
+
+type I interface {
+	pred Mem()
+}
+
+type J interface {
+	pred Inv()
+}
+
+pred inv(j J) {
+	j.Inv()
+}
+
+//:: ExpectedOutput(type_error)
+J implements I {
+	pred Mem := inv
+}

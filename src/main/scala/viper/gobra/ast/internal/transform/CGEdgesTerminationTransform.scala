@@ -130,7 +130,9 @@ object CGEdgesTerminationTransform extends InternalTransform {
                         in.Seqn(Vector())(src)
 
                       case _: in.MethodProxy if subT.isInstanceOf[in.InterfaceT] =>
-                        Violation.violation(s"Type $subT contains a re-definition of method ${proxy.name}. This is still not supported.")
+                        // There is an implementation proof that the interface subT implements t. The types implementing
+                        // subT are implementations of t, too. Thus, their methods are called already.
+                        in.Seqn(Vector())(src)
 
                       case v => Violation.violation(s"Expected a MethodProxy but got $v instead.")
 
@@ -217,7 +219,9 @@ object CGEdgesTerminationTransform extends InternalTransform {
                             accum
 
                           case _: in.MethodProxy if subT.isInstanceOf[in.InterfaceT] =>
-                            Violation.violation(s"Type $subT contains a re-definition of method ${proxy.name}. This is still not supported.")
+                            // There is an implementation proof that the interface subT implements t. The types implementing
+                            // subT are implementations of t, too. Thus, their methods are called already.
+                            accum
 
                           case v => Violation.violation(s"Expected a MethodProxy but got $v instead.")
                         }

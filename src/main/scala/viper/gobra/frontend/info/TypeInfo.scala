@@ -8,7 +8,7 @@ package viper.gobra.frontend.info
 
 import org.bitbucket.inkytonik.kiama.relation.Tree
 import viper.gobra.ast.frontend._
-import viper.gobra.frontend.info.base.SymbolTable.{MethodImpl, MethodSpec, Regular, TypeMember}
+import viper.gobra.frontend.info.base.SymbolTable.{Method, MethodSpec, Regular, TypeMember}
 import viper.gobra.frontend.info.base.Type.{InterfaceT, Type}
 import viper.gobra.frontend.info.implementation.resolution.{AdvancedMemberSet, MemberPath}
 import viper.gobra.theory.Addressability
@@ -36,7 +36,11 @@ trait TypeInfo extends ExternalTypeInfo {
   def nilType(n: PNilLit): Option[Type]
 
   def interfaceImplementations: Map[InterfaceT, Set[Type]]
-  def missingImplProofs: Vector[(Type, InterfaceT, MethodImpl, MethodSpec)]
+  /** maps interface types to the interface types that they embed directly */
+  def embeddedInterfaces: Map[InterfaceT, Set[InterfaceT]]
+  /** returns a description for error messages, which is the name of the type if `t` is the type of an interface declaration */
+  def describeType(t: Type): String
+  def missingImplProofs: Vector[(Type, InterfaceT, Method, MethodSpec)]
 
   def freeVariables(n: PNode): Vector[PIdnNode]
   def freeModified(n: PNode): Vector[PIdnNode]
